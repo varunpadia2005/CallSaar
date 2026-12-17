@@ -30,6 +30,14 @@ function session(req, profile, secret) {
 export function GET(req) {
   return json({ user: user(req) || null });
 }
+export function PUT(req) {
+  const account = user(req);
+  if (!account) return denied();
+  db()
+    .prepare("INSERT OR REPLACE INTO desktop_link(slot,session) VALUES(1,?)")
+    .run(token(req));
+  return json({ linked: true });
+}
 export function DELETE(req) {
   if (!localRequest(req)) return denied();
   db().prepare("DELETE FROM sessions WHERE token=?").run(token(req));

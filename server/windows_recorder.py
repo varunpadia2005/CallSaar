@@ -2,7 +2,7 @@
 import os
 import time
 import wave
-from pathlib import Path
+from desktop_sync import FOLDER, destination, link
 from datetime import datetime
 from threading import Lock
 import tkinter as tk
@@ -11,7 +11,7 @@ import numpy as np
 import pyaudiowpatch as pa
 
 RATE = 16000
-FOLDER = Path(__file__).resolve().parents[1] / ".callsaar" / "desktop-inbox"
+
 
 
 class Mixer:
@@ -63,7 +63,7 @@ class Mixer:
 def main():
     root = tk.Tk()
     root.title("CallSaar · Windows audio")
-    root.geometry("480x450")
+    root.minsize(480, 490)
     root.configure(bg="#f8faf7")
     root.attributes("-topmost",True)
     def label(text, size=10, color="#153638"):
@@ -96,7 +96,15 @@ def main():
     streams=[]
     mix=None
     path=None
-    def stop():
+    account=None
+    def update_account():
+        nonlocal account
+        if mix is None:
+            account=destination()
+            target.config(text=("Library · @"+account[1]) if account else "Local only · Sign in or choose Windows linking in Account")
+        root.after(2500,update_account)
+
+    def stop(publish=True):
         nonlocal mix
         for stream in streams:
             stream.close()
@@ -106,16 +114,33 @@ def main():
             mix=None
             title.config(text="Saved on this computer",fg="#007f73")
             status.config(text=str(path))
+            if account and publish:
+                try:
+                    link(path,account[0])
+                    title.config(text="Saved to @"+account[1])
+                    status.config(text="Transcribing locally. Check your CallSaar library.")
+                except Exception:
+                    title.config(text="Saved locally · Could not link")
+                    status.config(text=str(path))
         for menu in menus:
             menu.config(state="readonly")
         button.config(text="Everyone agrees · Record",bg="#007f73")
     def toggle():
-        nonlocal mix,path
+        nonlocal mix,path,account
         if mix:
             stop()
             return
         if any(m.current()<0 for m in menus):
             messagebox.showerror("CallSaar","Choose an output and microphone first.")
+            return
+        latest=destination()
+        if account != latest:
+            account=latest
+            target.config(text="Library · @"+account[1] if account else "Local only")
+            status.config(text="Your signed-in account changed. Check the destination and press Record again.")
+            return
+        if not account and not messagebox.askyesno("Local recording only",
+                "No single account is linked. Record to this computer without a library link?"):
             return
         FOLDER.mkdir(parents=True,exist_ok=True)
         path=FOLDER/(datetime.now().strftime("CallSaar-%Y%m%d-%H%M%S-%f")+".wav")
@@ -134,7 +159,7 @@ def main():
             button.config(text="Stop and save",bg="#bc2840")
             status.config(text="Check both meters while people speak.")
         except Exception as exc:
-            stop()
+            stop(publish=False)
             title.config(text="Recording could not start")
             status.config(text=str(exc))
     def tick():
@@ -153,9 +178,11 @@ def main():
                 stop()
                 status.config(text=str(exc))
         root.after(180,tick)
+    target=label("",10,"#007f73")
+    update_account()
     button=tk.Button(root,text="Everyone agrees · Record",command=toggle,font=("Segoe UI",12,"bold"),bg="#007f73",fg="white",width=35,pady=6)
     button.pack(pady=6)
-    status=label("Audio stays on disk. Upload the WAV to your library afterward.",9)
+    status=label("Stop and save links the WAV to the account shown above.",9)
     ttk.Button(root,text="Open recordings folder",command=lambda: (FOLDER.mkdir(parents=True,exist_ok=True),os.startfile(FOLDER))).pack()
     def close():
         stop()
