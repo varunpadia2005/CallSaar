@@ -1,5 +1,5 @@
-export function send(type) {
-  window.postMessage({ from: "callsaar-app", type }, location.origin);
+export function send(type, data = {}) {
+  window.postMessage({ from: "callsaar-app", type, ...data }, location.origin);
 }
 
 // The worker routes only the meeting and recorder tabs paired by a toolbar click.

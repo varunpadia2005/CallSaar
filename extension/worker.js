@@ -75,6 +75,7 @@ async function handle(msg, sender) {
   }
   if (msg.type === "paused" && pair.started)
     await notify(pair.source, { type: "mode", mode: "Paused" });
+  if (msg.type === "progress" && pair.started) await notify(pair.source, msg);
   if (msg.type === "recording" && pair.started)
     await notify(pair.source, { type: "mode", mode: "Recording" });
 }

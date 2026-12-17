@@ -18,12 +18,29 @@ if (location.origin === "http://127.0.0.1:3000") {
     const { type } = e.data;
     if (type === "ping") return send("installed");
     if (
-      !["status", "probe", "capture", "cancel", "recording", "paused"].includes(
-        type,
-      )
+      ![
+        "status",
+        "probe",
+        "capture",
+        "cancel",
+        "recording",
+        "paused",
+        "progress",
+      ].includes(type)
     )
       return;
-    const result = await chrome.runtime.sendMessage({ type }).catch(() => null);
+    const result = await chrome.runtime
+      .sendMessage(
+        type === "progress"
+          ? {
+              type,
+              time: e.data.time,
+              states: e.data.states,
+              stalled: e.data.stalled,
+            }
+          : { type },
+      )
+      .catch(() => null);
     if (type === "probe" || type === "status" || type === "capture")
       send(type, result || {});
   });

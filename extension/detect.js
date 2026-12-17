@@ -23,7 +23,9 @@
     action = document.createElement("button");
   action.style.cssText =
     "font:600 13px system-ui;color:#123632;border:0;padding:7px 12px;background:#a7f3df;border-radius:9px;margin-top:8px;cursor:pointer";
-  panel.append(title, document.createElement("br"), action);
+  const feedback = document.createElement("div");
+  feedback.style.cssText = "font-size:12px;margin-top:3px";
+  panel.append(title, feedback, action);
   shadow.append(panel);
   function render() {
     const state = mode || (live && !dismissed ? "Detected" : "");
@@ -33,6 +35,7 @@
       host.remove();
       return;
     }
+    feedback.textContent = "";
     title.textContent =
       state === "Detected"
         ? "CallSaar · Call detected. Click the CallSaar toolbar icon to record."
@@ -144,6 +147,16 @@
     }
   }
   chrome.runtime.onMessage.addListener((msg, _, reply) => {
+    if (msg.type === "progress" && mode === "Recording") {
+      title.textContent =
+        "● CallSaar · " +
+        (msg.stalled ? "Check recorder" : "Recording") +
+        " " +
+        msg.time;
+      feedback.textContent = msg.stalled
+        ? "Return to CallSaar to check playback."
+        : "Mic · " + msg.states[0] + "   /   Tab · " + msg.states[1];
+    }
     if (msg.type === "mode") {
       mode = msg.mode;
       if (!mode) dismissed = true;
