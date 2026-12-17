@@ -42,7 +42,9 @@ Only Generate notes or Retry sends audio to Gemini. The 14 MB summary limit leav
 
 Use **Record Windows Audio.cmd** when WhatsApp is a Windows app. This opens an idle recorder with no browser picker. Select the exact playback device used by WhatsApp and your microphone. After everyone agrees, click Record. Check each meter while that person speaks. The recorder hears all playback on that output and your microphone, even if the meeting is muted. Wear headphones to reduce echo. Stop explicitly when the call ends.
 
-The standalone recorder writes a local WAV to `.callsaar/desktop-inbox`. It has no signed-in identity. Use Open recordings folder and drag your saved WAV into your signed-in CallSaar window to create a library copy and a short local transcript. The original stays on disk separately. Protect the inbox on shared computers. Deleting a library entry does not remove its original inbox file.
+Sign in to CallSaar on the same computer. When only one account has an active session, the recorder shows it automatically. If several accounts are signed in, use **Account → Link recorder to @username** on the website. This selection expires with that browser session. Check the destination on the recorder before starting. It stays fixed for the duration of the recording, even if the website switches accounts. With no destination, the recorder asks before saving a local-only call.
+
+**Stop and save** finalizes the WAV in `.callsaar/desktop-inbox`. The recorder links that same file to the chosen account and starts local Whisper transcription. No manual upload or duplicate copy is needed. The latest Windows recording appears on the home screen and in Library, with a transcript of up to the first 30 seconds. If transcription fails, open the recording and use Retry transcription. Deleting the library entry also deletes the local WAV. Protect the data directory on shared PCs. If you customize CALLSAAR_DATA_DIR, set the same absolute path in the environment of the recorder and the website. Both use the same local SQLite database, and the recorder needs Node on PATH.
 
 Alternatively, in desktop Chrome, choose **Record WhatsApp Desktop** and select Entire Screen with system audio sharing enabled. This captures Windows playback plus your microphone and saves only audio. If the browser lacks this option, use the standalone recorder. The Chrome extension detects browser calls only.
 
@@ -68,3 +70,5 @@ Set CALLSAAR_DATA_DIR to a temporary directory before starting a separate server
 
 - Run `node extension-test.mjs` against the local server with a recent Playwright Chromium installed or set TEST_CHROMIUM to its executable. This uses an isolated profile, simulated websites and a fake microphone.
 - Run `node tab-test.mjs` to test native Chrome tab capture using an isolated synthetic meeting tab and a simulated microphone. This checks the silence warning, recovery and both tones in playback.
+
+- After a production build, run `node windows-link-test.mjs` to check Windows account selection, automatic transcript display, playback and account isolation using an isolated synthetic recording on port 3022.
