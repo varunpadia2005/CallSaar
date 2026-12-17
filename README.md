@@ -14,6 +14,13 @@ The default data directory is .callsaar in the project root. It contains the SQL
 
 This configuration is for a trusted local machine. Before public hosting, use HTTPS, durable storage with backups and capacity monitoring, registration controls and request throttling. Ephemeral hosting can lose the database and audio.
 
+## Finding calls and following up
+
+- Open **Library** with Ctrl+K or Cmd+K. Search filenames, saved notes and spoken phrases across your account. A timed result cues the player to the first matching line. Press Play to listen. Search uses literal text matching.
+- Open a recording and choose **Write notes locally** to add a headline, summary and action items without Gemini. Select **Done** to save. The sample is temporary.
+- Open **Library → Commitments** to check off action items from your saved notes. Confirm the date yourself. **Add to calendar** downloads an ICS file for a 9 AM local event with an alarm 15 minutes before it starts. Import it into your calendar. Exported reminders are independent of later changes in CallSaar. Changing the task wording, owner or original due date creates a new tracking entry.
+- Choose **Draft WhatsApp follow-up** below your notes. Professional, Friendly and Brief use local templates. Review or edit the message before copying it. **Open WhatsApp** passes the text to WhatsApp in a link. You choose the recipient and send it there.
+
 ## Full transcripts and local files
 
 New audio files are saved under `.callsaar/recordings/@username-id/`. Each filename contains a UTC timestamp, a unique suffix and a playable extension. This is the disk of the computer running the Next.js server. Keep this installation running locally for recordings to stay on your PC. Deleting a library entry removes its audio from disk. Moving or renaming a file manually breaks playback. Older .audio files remain readable.
