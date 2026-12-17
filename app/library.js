@@ -4,6 +4,7 @@ import { request } from "./login";
 
 export const audioUrl = (id) => "/api/recordings?id=" + id;
 export function useDesktopRecording(profile, enabled) {
+  const [windows, setWindows] = useState(null);
   const [latest, setLatest] = useState(null);
   useEffect(() => {
     if (!enabled) return;
@@ -14,6 +15,7 @@ export function useDesktopRecording(profile, enabled) {
       if (!active || fetching) return;
       clearTimeout(timer);
       fetching = true;
+      let delay = 1800;
       try {
         const result = await request(
           "/api/recordings?desktop=1",
@@ -21,12 +23,27 @@ export function useDesktopRecording(profile, enabled) {
           undefined,
           profile.id,
         );
-        if (active) setLatest(result.latest || null);
+        if (active) {
+          setLatest(result.latest || null);
+          const win = result.windows;
+          delay = win?.recording ? 200 : win ? 550 : 1800;
+          setWindows((prev) =>
+            win?.recording
+              ? {
+                  ...win,
+                  history: [
+                    ...(prev?.history || []).slice(-34),
+                    Math.min(1, 1.5 * Math.sqrt(Math.max(...win.peaks))),
+                  ],
+                }
+              : win || null,
+          );
+        }
       } catch {
-        if (active) setLatest(null);
+        if (active) setWindows(null);
       } finally {
         fetching = false;
-        if (active) timer = setTimeout(refresh, document.hidden ? 15000 : 3000);
+        if (active) timer = setTimeout(refresh, document.hidden ? 5000 : delay);
       }
     }
     refresh();
@@ -37,7 +54,7 @@ export function useDesktopRecording(profile, enabled) {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [enabled, profile.id]);
-  return [latest, setLatest];
+  return [latest, setLatest, windows];
 }
 
 export function WindowsLink({ profile }) {

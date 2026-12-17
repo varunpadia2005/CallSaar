@@ -9,6 +9,7 @@ import {
   Mic,
   FileText,
   Copy,
+  PhoneCall,
   MonitorUp,
   Upload,
   Headphones,
@@ -279,10 +280,35 @@ function Workspace({ profile, logout }) {
     paused = stage === "Paused",
     recording = stage === "Recording" || paused,
     busy = stage === "Generating";
-  const [latest, setLatest] = useDesktopRecording(
+  const [latest, setLatest, win] = useDesktopRecording(
     profile,
     ready || modal === "My recordings",
   );
+  const [launch, setLaunch] = useState("");
+  const liveWindows = ready && win?.recording;
+  useEffect(() => {
+    if (win || launch !== "opening") return;
+    const timer = setTimeout(
+      () =>
+        setLaunch(
+          "Windows recorder did not respond. Try Record Windows Audio.cmd.",
+        ),
+      9000,
+    );
+    return () => clearTimeout(timer);
+  }, [launch, win]);
+  useEffect(() => {
+    if (win && launch) setLaunch("");
+  }, [win, launch]);
+  async function openWindows() {
+    if (win) return;
+    setLaunch("opening");
+    try {
+      await request("/api/windows", "POST", undefined, profile.id);
+    } catch (e) {
+      setLaunch(e.message);
+    }
+  }
   useEffect(
     () => () => {
       current.current?.close();
@@ -643,13 +669,13 @@ function Workspace({ profile, logout }) {
                 className={drag ? "drag" : ""}
                 onDragOver={(e) => {
                   e.preventDefault();
-                  if (ready) setDrag(true);
+                  if (ready && !liveWindows) setDrag(true);
                 }}
                 onDragLeave={() => setDrag(false)}
                 onDrop={(e) => {
                   e.preventDefault();
                   setDrag(false);
-                  if (ready) review(e.dataTransfer.files[0]);
+                  if (ready && !liveWindows) review(e.dataTransfer.files[0]);
                 }}
               >
                 <div className="bar">
@@ -661,73 +687,126 @@ function Workspace({ profile, logout }) {
                   </h2>
                   <small
                     className={
-                      "status " + (paused ? "on-hold" : recording ? "live" : "")
+                      "status " +
+                      (paused
+                        ? "on-hold"
+                        : recording || liveWindows
+                          ? "live"
+                          : "")
                     }
                     aria-live="polite"
                   >
                     <i />
-                    {stage}
+                    {liveWindows
+                      ? "Recording " +
+                        [Math.floor(win.seconds / 60), win.seconds % 60]
+                          .map((n) => String(n).padStart(2, "0"))
+                          .join(":")
+                      : stage}
                   </small>
                 </div>
                 {ready ? (
                   <>
-                    <Wave />
-                    <div className="buttons">
-                      <button
-                        className="primary"
-                        onClick={() => {
-                          setDesktop(false);
-                          show("Before recording");
-                        }}
-                      >
-                        <MonitorUp />
-                        Record a tab
-                      </button>
-                      <button
-                        className="secondary"
-                        onClick={() => input.current.click()}
-                      >
-                        <Upload />
-                        Upload audio
-                      </button>
-                    </div>
-                    <button
-                      className="link mx-auto mt-4"
-                      onClick={() => {
-                        setDesktop(true);
-                        show("Before recording");
-                      }}
-                    >
-                      <MonitorUp />
-                      Record WhatsApp Desktop
-                    </button>
-                    <input
-                      type="file"
-                      hidden
-                      ref={input}
-                      accept="audio/*,.webm,.m4a"
-                      onChange={(e) => {
-                        review(e.target.files[0]);
-                        e.target.value = "";
-                      }}
+                    <Wave
+                      active={liveWindows}
+                      history={liveWindows ? win.history : null}
                     />
-                    <p className="hint">
-                      {drag
-                        ? "Drop audio here"
-                        : "or drag and drop an audio file here"}
-                    </p>
-                    <div className="sample">
-                      <button onClick={() => review("sample")}>
-                        <span>
-                          <Headphones />
-                        </span>
-                        <div>
-                          Try a sample
-                          <small className="block">Hinglish conversation</small>
+                    {liveWindows ? (
+                      <div className="native-live">
+                        <h3>Windows recorder</h3>
+                        {["Windows audio", "Microphone"].map((name, i) => (
+                          <div key={name}>
+                            <span>{name}</span>
+                            <meter
+                              aria-label={name}
+                              value={Math.min(1, 1.5 * Math.sqrt(win.peaks[i]))}
+                            />
+                            <b>{win.peaks[i] > 0.002 ? "Signal" : "Quiet"}</b>
+                          </div>
+                        ))}
+                        <p className="hint">
+                          Use Stop and save in the Windows recorder to finish.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="buttons sources">
+                          <button
+                            className="primary"
+                            onClick={openWindows}
+                            disabled={launch === "opening" || !!win}
+                          >
+                            <PhoneCall /> WhatsApp Desktop
+                          </button>
+                          <button
+                            className="secondary"
+                            onClick={() => {
+                              setDesktop(false);
+                              show("Before recording");
+                            }}
+                          >
+                            <MonitorUp /> Website tab
+                          </button>
                         </div>
-                        <ArrowRight className="ml-auto" />
-                      </button>
-                    </div>
+                        {(win || launch) && (
+                          <div className="source-help" role="status">
+                            {win ? (
+                              "Switch to CallSaar · Windows audio with Alt+Tab. Choose the speakers or headphones WhatsApp uses, then press Everyone agrees · Record. All sound on that device and your mic will be recorded."
+                            ) : launch === "opening" ? (
+                              "Opening Windows recorder..."
+                            ) : (
+                              <>
+                                {launch}
+                                <button
+                                  className="link mx-auto mt-2"
+                                  onClick={() => {
+                                    setDesktop(true);
+                                    show("Before recording");
+                                  }}
+                                >
+                                  Try browser system audio
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                        <button
+                          className="link mx-auto mt-4"
+                          onClick={() => input.current.click()}
+                        >
+                          <Upload /> Upload audio
+                        </button>
+                        <input
+                          type="file"
+                          hidden
+                          ref={input}
+                          accept="audio/*,.webm,.m4a"
+                          onChange={(e) => {
+                            review(e.target.files[0]);
+                            e.target.value = "";
+                          }}
+                        />
+                        <p className="hint">
+                          {drag
+                            ? "Drop audio here"
+                            : "or drag and drop an audio file here"}
+                        </p>
+                        <div className="sample">
+                          <button onClick={() => review("sample")}>
+                            <span>
+                              <Headphones />
+                            </span>
+                            <div>
+                              Try a sample
+                              <small className="block">
+                                Hinglish conversation
+                              </small>
+                            </div>
+                            <ArrowRight className="ml-auto" />
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </>
                 ) : clip ? (
                   <div className="review">
@@ -959,7 +1038,7 @@ function Workspace({ profile, logout }) {
                     <Paper />
                     <h3>Your notes will appear here</h3>
                     <p>
-                      Record a tab, upload audio, or try the sample to see a
+                      Record a call, upload audio, or try the sample to see a
                       summary and action items.
                     </p>
                   </div>
@@ -1058,11 +1137,6 @@ function Workspace({ profile, logout }) {
               Get everyone’s permission to record. Your microphone is captured
               even if you mute yourself in the meeting.
             </p>
-            <button className="link mb-3" onClick={() => setDesktop(!desktop)}>
-              {desktop
-                ? "Switch to browser tab"
-                : "Using WhatsApp Desktop? Switch to Windows audio"}
-            </button>
             <ol className="share-steps">
               <li>
                 {desktop ? (
@@ -1131,8 +1205,9 @@ function Workspace({ profile, logout }) {
         ) : (
           <>
             <p>
-              1. Record a browser tab with your mic, upload audio, or try the
-              Hinglish sample.
+              1. Choose WhatsApp Desktop for the Windows app or Website tab
+              for WhatsApp Web and other browser calls. Get everyone’s permission
+              before recording.
             </p>
             <p>
               2. Review saved audio in Library. Generate English notes for clips

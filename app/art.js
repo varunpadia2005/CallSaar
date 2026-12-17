@@ -1,7 +1,7 @@
 import { Mic } from "lucide-react";
-export function Wave() {
+export function Wave({ active = false, history }) {
   return (
-    <div className="wave" aria-hidden="true">
+    <div className={active ? "wave listening" : "wave"} aria-hidden="true">
       <svg viewBox="0 0 430 140" width="100%">
         {Array.from({ length: 71 }, (_, i) => {
           const x = i * 6 + 5,
@@ -12,9 +12,16 @@ export function Wave() {
               (24 +
                 80 * Math.sin(i * 1.37) ** 2 +
                 35 * Math.cos(i * 0.48) ** 4);
+          const level =
+            history?.at(-1 - Math.max(0, Math.abs(i - 35) - 6)) || 0;
           return (
             <rect
               key={i}
+              style={
+                history
+                  ? { "--amplitude": (3 + level * (h - 3)) / h }
+                  : undefined
+              }
               x={x - 1.8}
               width="3.6"
               rx="2"

@@ -1,3 +1,4 @@
+import { Wave } from "./art";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -38,13 +39,13 @@ export default function Recorder({
     levels: [0, 0],
     states: ["Listening…", "Listening…"],
     time: "00:00",
-    history: Array(82).fill(0),
+    history: Array(35).fill(0),
     bytes: 0,
   });
   useEffect(() => {
     const last = [0, 0];
     const start = performance.now();
-    const history = Array(82).fill(0);
+    const history = Array(35).fill(0);
     const title = document.title;
     let previous = "";
     function sample() {
@@ -61,7 +62,7 @@ export default function Recorder({
           ? "No signal"
           : status;
       });
-      if (active) {
+      if (active && !stalled) {
         history.shift();
         history.push(Math.max(...levels));
       }
@@ -128,7 +129,9 @@ export default function Recorder({
   const warning = trouble
     ? "Audio data stopped arriving. Stop and check playback before continuing."
     : missing[1]
-      ? session.desktop?"Windows audio is quiet. Check that WhatsApp is playing through the Windows default output and system audio sharing is on.":"Tab audio is quiet. If someone is speaking, check that you shared the call tab with audio."
+      ? session.desktop
+        ? "Windows audio is quiet. Check that WhatsApp is playing through the Windows default output and system audio sharing is on."
+        : "Tab audio is quiet. If someone is speaking, check that you shared the call tab with audio."
       : missing[0]
         ? "Your mic is quiet. Speak and check your microphone input."
         : "";
@@ -149,24 +152,7 @@ export default function Recorder({
           {compact && <b>CallSaar</b>}
         </div>
         <div className="rec-clock">{time}</div>
-        {!compact && (
-          <svg className="rec-wave" aria-hidden="true" viewBox="0 0 574 84">
-            {history.map((v, i) => {
-              const h = 2 + v * 78;
-              return (
-                <rect
-                  key={i}
-                  x={i * 7}
-                  y={42 - h / 2}
-                  rx="2"
-                  height={h}
-                  width="4"
-                  opacity={0.2 + i / 105}
-                />
-              );
-            })}
-          </svg>
-        )}
+        {!compact && <Wave active={!paused && !trouble} history={history} />}
         <div className="rec-data">
           {bytes < 1048576
             ? Math.round(bytes / 1024) + " KB"
@@ -174,25 +160,29 @@ export default function Recorder({
           captured{!compact && <> · {session.tabLabel}</>}
         </div>
         <div className="rec-inputs">
-          {["Your mic",session.desktop?"Windows audio":"Tab audio"].map((name, i) => (
-            <div key={name}>
-              <div className="rec-label">
-                {i ? <Monitor size={17} /> : <Mic size={17} />}
-                {name}
-                <small className={missing[i] ? "quiet" : ""}>
-                  {paused ? "Paused" : states[i]}
-                </small>
+          {["Your mic", session.desktop ? "Windows audio" : "Tab audio"].map(
+            (name, i) => (
+              <div key={name}>
+                <div className="rec-label">
+                  {i ? <Monitor size={17} /> : <Mic size={17} />}
+                  {name}
+                  <small className={missing[i] ? "quiet" : ""}>
+                    {paused ? "Paused" : states[i]}
+                  </small>
+                </div>
+                <div
+                  className="rec-track"
+                  role="meter"
+                  aria-label={name}
+                  aria-valuenow={Math.round(levels[i] * 100)}
+                >
+                  <div
+                    style={{ width: (paused ? 0 : levels[i] * 100) + "%" }}
+                  />
+                </div>
               </div>
-              <div
-                className="rec-track"
-                role="meter"
-                aria-label={name}
-                aria-valuenow={Math.round(levels[i] * 100)}
-              >
-                <div style={{ width: (paused ? 0 : levels[i] * 100) + "%" }} />
-              </div>
-            </div>
-          ))}
+            ),
+          )}
         </div>
         <div
           className={

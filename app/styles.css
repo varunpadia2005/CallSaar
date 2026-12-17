@@ -705,12 +705,81 @@ section:has(.on-hold) .timer i {
   line-height: 1.2;
   margin: 16px 0 4px;
 }
-.rec-wave {
-  width: 100%;
+.wave > svg {
+  height: 100%;
+  position: absolute;
+}
+.rec-console .wave {
+  height: 128px;
+  background: none;
+}
+.rec-console .wave rect {
   fill: #63f4cf;
 }
-.held .rec-wave {
-  opacity: 0.3;
+.rec-console .wave div {
+  width: 64px;
+  height: 64px;
+  box-shadow:
+    0 0 0 9px #53ffd72b,
+    0 0 0 18px #53ffd710;
+}
+.held .wave {
+  opacity: 0.45;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wave rect {
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: scaleY(var(--amplitude, 1));
+  }
+  .listening rect {
+    transition: transform 140ms ease-out;
+  }
+  .listening div::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 3px solid #10b19e;
+    animation: mic-ring 1.65s ease-out infinite;
+  }
+  @keyframes mic-ring {
+    from {
+      transform: scale(1);
+      opacity: 0.9;
+    }
+    to {
+      transform: scale(1.72);
+      opacity: 0;
+    }
+  }
+}
+.sources .primary {
+  width: 125%;
+}
+.sources button {
+  line-height: 1.15;
+  padding: 0 6px;
+}
+.source-help,
+.native-live {
+  margin-top: 14px;
+  padding: 14px;
+  font-size: 14px;
+  border-radius: 14px;
+  background: #edf9f6;
+  color: #10554e;
+}
+.native-live > div {
+  display: grid;
+  grid-template-columns: 110px 1fr 48px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.native-live meter {
+  width: 100%;
+  min-width: 0;
 }
 .rec-data {
   margin: 10px auto 24px;
