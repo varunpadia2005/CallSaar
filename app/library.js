@@ -248,7 +248,11 @@ export function Transcript({ id, profile, initial, player }) {
   useEffect(() => {
     if (
       info?.state !== "pending" &&
-      !(player && info?.state === "ready" && info.segments === undefined)
+      !(
+        player &&
+        ["ready", "silent"].includes(info?.state) &&
+        info.segments === undefined
+      )
     )
       return;
     let active = true;
@@ -311,11 +315,13 @@ export function Transcript({ id, profile, initial, player }) {
           </p>
         </>
       )}
-      {player && info.state === "ready" && info.segments === null && (
-        <button className="link mt-3" onClick={retry}>
-          Transcribe full recording
-        </button>
-      )}
+      {player &&
+        ["ready", "silent"].includes(info.state) &&
+        info.segments === null && (
+          <button className="link mt-3" onClick={retry}>
+            Transcribe full recording
+          </button>
+        )}
       {(error ||
         info.state === "failed" ||
         (retryable && info.state === "pending")) && (

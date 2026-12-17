@@ -1116,7 +1116,7 @@ function Workspace({ profile, logout }) {
         )}
         <footer>
           <LockKeyhole />
-          Audio saves to local disk. Short transcripts stay in your library.
+          Audio saves to local disk. Full transcripts stay in your library.
         </footer>
       </main>
       <dialog
