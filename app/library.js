@@ -3,7 +3,73 @@ import { AudioLines, Trash2 } from "lucide-react";
 import { request } from "./login";
 
 export const audioUrl = (id) => "/api/recordings?id=" + id;
-export function Library({ profile, open, removed }) {
+export function useDesktopRecording(profile, enabled) {
+  const [latest, setLatest] = useState(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true,
+      timer,
+      fetching = false;
+    async function refresh() {
+      if (!active || fetching) return;
+      clearTimeout(timer);
+      fetching = true;
+      try {
+        const result = await request(
+          "/api/recordings?desktop=1",
+          "GET",
+          undefined,
+          profile.id,
+        );
+        if (active) setLatest(result.latest || null);
+      } catch {
+        if (active) setLatest(null);
+      } finally {
+        fetching = false;
+        if (active) timer = setTimeout(refresh, document.hidden ? 15000 : 3000);
+      }
+    }
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [enabled, profile.id]);
+  return [latest, setLatest];
+}
+
+export function WindowsLink({ profile }) {
+  const [message, setMessage] = useState("");
+  async function pair() {
+    try {
+      await request("/api/account", "PUT", undefined, profile.id);
+      setMessage(
+        "New Windows recordings will save to @" +
+          profile.name +
+          " during this session.",
+      );
+    } catch (e) {
+      setMessage(e.message);
+    }
+  }
+  return (
+    <div className="excerpt mb-4">
+      <h3>Windows recorder</h3>
+      <p>
+        If only one account is signed in, calls link automatically. With
+        multiple accounts, choose where new calls go.
+      </p>
+      <button className="link mt-3" onClick={pair}>
+        Link recorder to @{profile.name}
+      </button>
+      {message && <p role="status">{message}</p>}
+    </div>
+  );
+}
+
+export function Library({ profile, open, removed, desktopVersion }) {
   const [data, setData] = useState(null),
     [error, setError] = useState(""),
     [selected, select] = useState(null);
@@ -22,14 +88,13 @@ export function Library({ profile, open, removed }) {
     }
   }
   useEffect(() => {
-    load();
-  }, []);
+    if (!selected) load();
+  }, [desktopVersion, selected]);
   async function remove() {
     try {
       await request(audioUrl(selected.id), "DELETE", undefined, profile.id);
       removed(selected.id);
       select(null);
-      await load();
     } catch (e) {
       setError(e.message);
     }
@@ -67,6 +132,9 @@ export function Library({ profile, open, removed }) {
                 <AudioLines />
                 <span>
                   {row.notes?.headline || row.name}
+                  {row.state === "pending" && (
+                    <small>Transcribing locally…</small>
+                  )}
                   {row.transcript && (
                     <small className="preview-text">{row.transcript}</small>
                   )}

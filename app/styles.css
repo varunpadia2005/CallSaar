@@ -860,3 +860,13 @@ section:has(.on-hold) .timer i {
   height: 16px;
   accent-color: var(--teal);
 }
+.desktop-latest {
+  margin-top: 24px;
+}
+.desktop-latest .excerpt {
+  margin-top: 14px;
+}
+.desktop-latest > small {
+  display: block;
+  margin-top: 6px;
+}

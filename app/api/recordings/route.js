@@ -37,6 +37,19 @@ export async function GET(req) {
   const account = user(req);
   if (!account) return denied();
   const params = new URL(req.url).searchParams;
+  if (params.has("desktop")) {
+    const row = db()
+      .prepare(
+        "SELECT " +
+          fields +
+          records +
+          " AND relative LIKE 'desktop-inbox%' ORDER BY created DESC LIMIT 1",
+      )
+      .get(account.id);
+    return json({
+      latest: row ? { ...row, notes: JSON.parse(row.notes) } : null,
+    });
+  }
   if (!params.has("id")) {
     const offset = Math.max(0, Number.parseInt(params.get("offset")) || 0);
     const rows = db()
