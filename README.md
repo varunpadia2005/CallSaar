@@ -4,14 +4,56 @@ Use Node 24 and npm. Install with `npm ci`. Copy `.env.example` to `.env.local` 
 
 The synthetic Hinglish sample plays locally with prepared notes. To test a live summary with a key configured, upload public/sample.wav instead. Confirm that the result includes Friday at 3 PM, ₹50,000, Priya sending invitations today and Rohit sharing the guest list by Thursday.
 
+## Accounts and storage
+
+Click Create account and choose a username and a password of 12–256 characters. Usernames are case-insensitive. Keep the password safe. Email recovery is unavailable. Sessions expire after 30 days. Account → Sign out signs out all CallSaar tabs in this browser. Finish recordings before signing out.
+
+Pause, Stop, hang-up and file upload save audio to disk automatically. Wait for Saved on this computer before closing the tab. Resume continues the same recording. The next pause or stop replaces the previous saved file. Audio since the last save lives in browser memory until you pause or stop. Generated notes save automatically and edits save on Done. The built-in sample stays in the tab. The library supports playback, downloads and permanent deletion. There is no daily or monthly recording count limit or automatic expiry. Available disk space and browser resources constrain storage and long calls.
+
+The default data directory is .callsaar in the project root. It contains the SQLite account and library database and the audio files. To move it, stop the app, move the whole folder and set CALLSAAR_DATA_DIR to the persistent destination outside public. Stop the server before backing up the whole folder. Restrict filesystem access to the server account. Audio files are not encrypted by the app. Protect the disk and backups. Never commit the folder.
+
+This configuration is for a trusted local machine. Before public hosting, use HTTPS, durable storage with backups and capacity monitoring, registration controls and request throttling. Ephemeral hosting can lose the database and audio.
+
+## Short transcripts and local files
+
+New audio files are saved under `.callsaar/recordings/@username-id/`. Each filename contains a UTC timestamp, a unique suffix and a playable extension. This is the disk of the computer running the Next.js server. Keep this installation running locally for recordings to stay on your PC. Deleting a library entry removes its audio from disk. Moving or renaming a file manually breaks playback. Older .audio files remain readable.
+
+After each save, local Whisper transcribes up to the first 30 seconds. Library shows an excerpt for each new recording. Check the automatic text against playback, especially for names and mixed languages. This step works without Gemini. To set up offline transcription on another machine, run these commands in PowerShell from the project root.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+New-Item -ItemType Directory -Force .models\base
+foreach ($file in 'config.json','tokenizer.json','vocabulary.txt','model.bin') {
+  Invoke-WebRequest -Uri "https://huggingface.co/Systran/faster-whisper-base/resolve/main/$file" -OutFile ".models\base\$file"
+}
+.\.venv\Scripts\python.exe -I -X utf8 server/transcribe.py public/sample.wav
+```
+
+The runtime uses local model files only. The Python environment, model and private audio are excluded from Git. If the worker fails, use Retry transcription from the saved recording.
+
 ## Recording
 
-Use desktop Chrome on localhost or HTTPS. Obtain consent, share the WhatsApp tab with tab audio enabled, allow microphone access and check both meters. Wear headphones to reduce echo. Stop manually or end sharing. Hang-up detection is outside this version. Listen to the mixed recording before generating notes. Download before refreshing or closing the tab.
+Use desktop Chrome on localhost or HTTPS. Obtain consent, share the WhatsApp tab with tab audio enabled, allow microphone access and check both meters. Wear headphones to reduce echo. Stop manually or end sharing. Use the extension below for automatic hang-up detection. Listen to the mixed recording before generating notes. Wait for save confirmation before closing the tab.
 
-The app sends audio only on Generate notes or Retry. The server forwards inline audio to Gemini. The 14 MB limit leaves room for base64 encoding. Recording stops near the limit. Check hosting request limits and timeouts before deployment. This local demo has no authentication or rate limiting. Protect the route before making it public.
+Only Generate notes or Retry sends audio to Gemini. The 14 MB summary limit leaves room for base64 encoding. Larger audio can still be recorded, saved, played and downloaded.
+
+## Automatic call detection in desktop Chrome
+
+1. Start CallSaar at http://127.0.0.1:3000. Keep the server available while using the extension.
+2. Open chrome://extensions, enable Developer mode, click Load unpacked and select this project's extension folder. Pin CallSaar. Reload existing meeting tabs and the app.
+3. On WhatsApp Web, Google Meet, Teams or Zoom, watch for a call prompt. Click the CallSaar toolbar icon in the meeting tab or use Alt+Shift+S. You can also do this before pickup. On other HTTPS meeting sites the toolbar click enables a check for compatible call and microphone controls on that page.
+4. After everyone agrees, arm that call and allow microphone access. This routes tab audio through CallSaar and activates the microphone. Muting the meeting does not mute the recorder. Recording begins on detection or immediately for an active call. Arming expires after ten minutes of waiting. Only one meeting can be paired at a time.
+5. Check for the recording indicator. Stop from either tab or let hang-up detection finalize the clip. Review the audio in CallSaar. Generating notes is always manual.
+
+Detection checks page controls locally. It uses a changing call timer on WhatsApp to avoid recording while ringing. Hidden controls, localization, site changes, embedded frames and separate call windows can cause missed or incorrect detection. Select the actual call tab. Native desktop and phone apps are outside the extension's scope. Use manual recording as a fallback. After changing extension files, reload the extension and refresh the tabs.
 
 ## Verification
+
+Set CALLSAAR_DATA_DIR to a temporary directory before starting a separate server for tests. Browser and account tests create accounts and sample files. Run `node account-test.mjs` to verify access controls, session revocation, large uploads and range playback.
 
 - `npm test` checks the provider request and response validation with a mocked Gemini endpoint.
 - Run `node smoke.mjs` against a local production server on port 3000 with no API key configured and Chrome installed. It exercises sample playback, editing, clipboard, upload, failure and retry, then uses generated audio tones to verify both inputs after each stop path. Screenshots go under .next.
 - For a live check, record a short consensual call. Confirm playback includes both voices and compare the generated notes with the call. The automated checks simulate sharing and do not exercise the native picker or live Gemini service.
+
+- Run `node extension-test.mjs` against the local server with a recent Playwright Chromium installed or set TEST_CHROMIUM to its executable. This uses an isolated profile, simulated websites and a fake microphone.

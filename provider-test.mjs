@@ -1,6 +1,31 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { POST } from "./app/api/summarize/route.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+process.env.CALLSAAR_DATA_DIR = mkdtempSync(
+  path.join(tmpdir(), "callsaar-tests-"),
+);
+const { POST } = await import("./app/api/summarize/route.js");
+const account = await import("./app/api/account/route.js");
+const headers = {
+  host: "localhost",
+  origin: "http://localhost",
+  "x-callsaar": "1",
+};
+const auth = await account.POST(
+  new Request("http://localhost/api/account", {
+    headers,
+    method: "POST",
+    body: JSON.stringify({
+      register: true,
+      name: "test",
+      password: "test-password-unique",
+    }),
+  }),
+);
+headers.cookie = auth.headers.get("set-cookie").split(";")[0];
+headers["x-owner"] = (await auth.json()).user.id;
 import { sample } from "./app/audio.js";
 
 process.env.GEMINI_API_KEY = "test-only";
@@ -22,6 +47,7 @@ async function request(notes) {
     new Request("http://localhost/api/summarize", {
       method: "POST",
       body: form,
+      headers,
     }),
   );
 }

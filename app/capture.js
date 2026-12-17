@@ -1,4 +1,4 @@
-export async function capture(session, onEnd) {
+export async function capture(session, onEnd, streamId) {
   const ctx = new AudioContext();
   const streams = [];
   session.close = () => {
@@ -21,21 +21,36 @@ export async function capture(session, onEnd) {
     return stream;
   }
   const tab = watch(
-    await navigator.mediaDevices.getDisplayMedia({
-      video: true,
-      audio: true,
-      preferCurrentTab: false,
-      selfBrowserSurface: "exclude",
-      systemAudio: "exclude",
-    }),
+    streamId
+      ? await navigator.mediaDevices.getUserMedia({
+          audio: {
+            mandatory: {
+              chromeMediaSource: "tab",
+              chromeMediaSourceId: streamId,
+            },
+          },
+          video: false,
+        })
+      : await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: true,
+          preferCurrentTab: false,
+          selfBrowserSurface: "exclude",
+          systemAudio: "exclude",
+        }),
   );
-  const surface = tab.getVideoTracks()[0].getSettings().displaySurface;
+  const surface = tab.getVideoTracks()[0]?.getSettings().displaySurface;
   if (surface && surface !== "browser")
     throw Error("Select a browser tab instead of a window or screen.");
   if (!tab.getAudioTracks().length)
     throw Error(
       "No tab audio detected. Enable “Share tab audio” in the picker.",
     );
+  // Chrome redirects captured tab sound away from the speakers.
+  if (streamId) {
+    ctx.createMediaStreamSource(tab).connect(ctx.destination);
+    await ctx.resume();
+  }
   const mic = watch(
     await navigator.mediaDevices
       .getUserMedia({
@@ -65,7 +80,7 @@ export async function capture(session, onEnd) {
       );
     };
   });
-  session.start = (done, failed) => {
+  session.start = (done, failed, checkpoint) => {
     const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find(
       (t) => MediaRecorder.isTypeSupported(t),
     );
@@ -75,11 +90,40 @@ export async function capture(session, onEnd) {
     });
     const chunks = [];
     let bytes = 0;
+    let snapshot = false;
+    let started = performance.now(),
+      elapsed = 0;
+    session.elapsed = () =>
+      elapsed +
+      (recorder.state === "recording" ? performance.now() - started : 0);
+    const mp4 = recorder.mimeType.includes("mp4");
+    const name =
+      "CallSaar-" +
+      new Date().toISOString().slice(0, 19).replaceAll(":", "-") +
+      (mp4 ? ".m4a" : ".webm");
+    const makeFile = () =>
+      new File(chunks, name, { type: mp4 ? "audio/mp4" : "audio/webm" });
     recorder.ondataavailable = (e) => {
-      if (!e.data.size) return;
-      chunks.push(e.data);
-      bytes += e.data.size;
-      if (bytes >= 13.8 * 1024 * 1024) session.stop();
+      if (e.data.size) {
+        chunks.push(e.data);
+        bytes += e.data.size;
+      }
+      if (snapshot && !session.closed) {
+        snapshot = false;
+        checkpoint(bytes ? makeFile() : null);
+      }
+    };
+    session.pause = () => {
+      if (recorder.state !== "recording") return;
+      elapsed = session.elapsed();
+      recorder.pause();
+      snapshot = true;
+      recorder.requestData();
+    };
+    session.resume = () => {
+      if (recorder.state !== "paused") return;
+      started = performance.now();
+      recorder.resume();
     };
     recorder.onerror = () => {
       session.broken = true;
@@ -88,17 +132,11 @@ export async function capture(session, onEnd) {
       if (session.closed) return;
       session.close();
       if (!bytes) return failed();
-      const mp4 = recorder.mimeType.includes("mp4");
-      done(
-        new File(chunks, mp4 ? "CallSaar.m4a" : "CallSaar.webm", {
-          type: mp4 ? "audio/mp4" : "audio/webm",
-        }),
-        session.broken,
-      );
+      done(makeFile(), session.broken);
     };
     session.stop = () => {
-      if (recorder.state === "recording") recorder.stop();
+      if (recorder.state !== "inactive") recorder.stop();
     };
-    recorder.start(1000);
+    recorder.start();
   };
 }

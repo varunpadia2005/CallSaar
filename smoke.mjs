@@ -2,10 +2,11 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 1366, height: 850 },
     permissions: ["clipboard-read", "clipboard-write"],
   });
+  const page = await context.newPage();
   page.setDefaultTimeout(4500);
   page.on("pageerror", console.error);
   await page.goto("http://127.0.0.1:3000", { waitUntil: "networkidle" });
@@ -15,6 +16,11 @@ try {
   await page.screenshot({ path: ".next/desktop.png" });
   await page.setViewportSize({ width: 375, height: 812 });
   await page.screenshot({ path: ".next/mobile.png", fullPage: true });
+  await click("Create account");
+  const username = "smoke" + Date.now();
+  await page.locator("#name").fill(username);
+  await page.locator("#password").fill("test-only-" + username);
+  await click("Create account");
   await click("Try a sample");
   await page.waitForFunction(
     () => document.querySelector("audio")?.duration > 10,
@@ -29,6 +35,11 @@ try {
   );
   await click("Start over");
   await page.locator("input").setInputFiles("public/sample.wav");
+  await page
+    .locator(".excerpt p")
+    .filter({ hasText: /Mumbai|Rohit/i })
+    .waitFor({ timeout: 55000 });
+  console.log("Offline sample transcript displayed");
   await click("Generate notes");
   await see("Gemini is not configured");
   await page.route("**/api/summarize", (r) =>
@@ -43,7 +54,38 @@ try {
   await click("Retry");
   await see("Test notes");
   await click("Start over");
-  await click("Clear and start over");
+  const other = await page.context().newPage();
+  await other.goto("http://127.0.0.1:3000/");
+  await other.getByText("Record a tab", { exact: true }).waitFor();
+  await click("Account");
+  await click("Sign out");
+  await other.getByText("Create account", { exact: true }).waitFor();
+  await other.close();
+  console.log("Cross-tab sign-out passed");
+  await page.locator("#name").fill(username);
+  await page.locator("#password").fill("test-only-" + username);
+  await click("Sign in");
+  await click("Library");
+  await click("Test notes");
+  await see("AI-generated");
+  await page.waitForFunction(
+    () => document.querySelector("audio")?.duration > 10,
+  );
+  await click("Edit");
+  await page.getByPlaceholder("Headline").fill("Retained notes");
+  await click("Done");
+  await click("Start over");
+  await click("Library");
+  await see("Retained notes");
+  await page
+    .locator(".preview-text")
+    .filter({ hasText: /Mumbai|Rohit/i })
+    .waitFor();
+  console.log("Transcript retained in user library");
+  await click("Delete sample.wav");
+  await click("Delete recording");
+  await see("Your recordings and uploads will appear here.");
+  await click("Close");
   console.log("Sample, edit, copy, upload, missing key, retry passed");
   await page.evaluate(() => {
     const ctx = new AudioContext();
@@ -79,10 +121,34 @@ try {
   for (const auto of [true, false]) {
     await click("Start recording");
     await see("00:01");
+    await click("Pause");
+    await see("Saved on this computer");
+    const entry = await page.evaluate(async () => {
+      const data = await (await fetch("/api/recordings")).json();
+      const item = data.items[0];
+      const buffer = await (
+        await fetch("/api/recordings?id=" + item.id)
+      ).arrayBuffer();
+      const decoded = await new AudioContext().decodeAudioData(buffer);
+      return { ...item, duration: decoded.duration };
+    });
+    console.log("Paused file duration", entry.duration);
+    assert(entry.duration > 0.4);
+    if (!auto) {
+      await click("Resume");
+      await see("00:02");
+    }
     if (auto)
       await page.evaluate(() => video.dispatchEvent(new Event("ended")));
     else await click("Stop recording");
     await see("Download audio");
+    await see("Saved on this computer");
+    const final = await page.evaluate(
+      async () => (await (await fetch("/api/recordings")).json()).items,
+    );
+    assert.equal(final.length, auto ? 1 : 2);
+    assert.equal(final[0].id, entry.id);
+    if (!auto) assert(final[0].size > entry.size);
     const peaks = await page.evaluate(async () => {
       const clip = await fetch(document.querySelector("audio").src);
       const ctx = new AudioContext();
@@ -102,7 +168,7 @@ try {
     });
     console.log({ auto, peaks });
     assert(peaks.every((p) => p > 0.04));
-    await click("Discard");
+    await click("Close recording");
     if (auto) {
       await click("Record a tab");
       await click("Everyone agrees");

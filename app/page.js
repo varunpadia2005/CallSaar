@@ -2,6 +2,8 @@
 import { useState, useRef, useEffect } from "react";
 import {
   AudioLines,
+  LibraryBig,
+  UserRound,
   CircleHelp,
   ShieldCheck,
   Mic,
@@ -15,6 +17,8 @@ import {
   X,
   Download,
   Square,
+  Pause,
+  Play,
   Sparkles,
   Check,
   Pencil,
@@ -22,6 +26,9 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { Gate, request } from "./login";
+import { Library, audioUrl, Transcript } from "./library";
+import { connect, send } from "./extension";
 import { Wave, Paper } from "./art";
 import { capture } from "./capture";
 import { sample, audioType, limit } from "./audio";
@@ -30,10 +37,9 @@ function Levels({ session, recording }) {
   const [levels, setLevels] = useState([0, 0]);
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
-    const start = Date.now();
     const id = setInterval(() => {
       setLevels(session.meters.map((read) => read()));
-      setElapsed(Math.floor((Date.now() - start) / 1000));
+      setElapsed(Math.floor((session.elapsed?.() || 0) / 1000));
     }, 80);
     return () => clearInterval(id);
   }, [session, recording]);
@@ -70,7 +76,7 @@ function Levels({ session, recording }) {
   );
 }
 
-function Notes({ notes, setNotes, editing, setEditing }) {
+function Notes({ notes, setNotes, editing, setEditing, saving }) {
   function field(value, label, change) {
     return (
       <input
@@ -91,7 +97,11 @@ function Notes({ notes, setNotes, editing, setEditing }) {
             ? "Hinglish sample · Prepared notes"
             : "AI-generated · Review before sharing"}
         </small>
-        <button className="link" onClick={() => setEditing(!editing)}>
+        <button
+          className="link"
+          disabled={saving}
+          onClick={() => setEditing(!editing)}
+        >
           {editing ? (
             <>
               <Check />
@@ -177,6 +187,79 @@ function Notes({ notes, setNotes, editing, setEditing }) {
 }
 
 export default function Home() {
+  return (
+    <Gate>
+      {(profile, logout) => (
+        <Workspace key={profile.id} profile={profile} logout={logout} />
+      )}
+    </Gate>
+  );
+}
+function Workspace({ profile, logout }) {
+  const [recordId, setRecordId] = useState(""),
+    [saving, setSaving] = useState(false),
+    [saveError, setSaveError] = useState("");
+  const [details, setDetails] = useState(null);
+  const checkpoint = useRef({ pending: Promise.resolve() });
+  function persistAudio(file) {
+    const job = checkpoint.current;
+    setSaving(true);
+    setSaveError("");
+    job.pending = job.pending
+      .then(async () => {
+        if (!file) throw Error("No audio available yet. Resume and try again.");
+        const url =
+          "/api/recordings?name=" +
+          encodeURIComponent(file.name) +
+          (job.id ? "&id=" + job.id : "");
+        const result = await request(url, "POST", file, profile.id);
+        job.id = result.id;
+        setRecordId(result.id);
+        setDetails(result);
+        setSaveError("");
+      })
+      .catch((e) => setSaveError(e.message));
+    const pending = job.pending;
+    pending.then(() => {
+      if (job.pending === pending) setSaving(false);
+    });
+    return pending;
+  }
+  async function save(file, content, id) {
+    setSaving(true);
+    setSaveError("");
+    try {
+      if (!id || (saveError && !clip.id && !content)) {
+        await persistAudio(file);
+        id = checkpoint.current.id;
+        if (!id) return;
+      }
+      if (content)
+        await request(
+          audioUrl(id),
+          "PATCH",
+          JSON.stringify(content),
+          profile.id,
+        );
+    } catch (e) {
+      setSaveError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  function restore(row) {
+    dialog.current.close();
+    reset();
+    setRecordId(row.id);
+    setDetails(row);
+    setClip(row);
+    setNotes(row.notes);
+    setStage(row.notes ? "Complete" : "Review");
+  }
+  function editNotes(value) {
+    setEditing(value);
+    if (!value && !demo) save(clip, notes, recordId);
+  }
   const [stage, setStage] = useState("Ready"),
     [error, setError] = useState(""),
     [clip, setClip] = useState(null),
@@ -186,32 +269,149 @@ export default function Home() {
     [copy, setCopy] = useState("Copy notes");
   const [drag, setDrag] = useState(false),
     [modal, setModal] = useState("");
+  const [installed, setInstalled] = useState(false);
+  const [paired, setPaired] = useState(false);
+  const auto = useRef(null);
   const dialog = useRef(),
     input = useRef(),
     current = useRef(),
     player = useRef();
   const demo = clip === "sample",
     ready = stage === "Ready",
-    recording = stage === "Recording",
+    paused = stage === "Paused",
+    recording = stage === "Recording" || paused,
     busy = stage === "Generating";
-  useEffect(() => () => current.current?.close(), []);
+  useEffect(
+    () => () => {
+      current.current?.close();
+      if (auto.current) {
+        clearInterval(auto.current.check);
+        clearTimeout(auto.current.timeout);
+        send("cancel");
+      }
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!saving && !saveError && !editing && !recording) return;
+    function warn(event) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [saving, saveError, editing, recording]);
   useEffect(() => {
     if (!clip) return;
+    if (clip.id) {
+      setUrl(audioUrl(clip.id));
+      return;
+    }
     const src = demo ? "/sample.wav" : URL.createObjectURL(clip);
     setUrl(src);
     return () => {
       if (!demo) URL.revokeObjectURL(src);
     };
   }, [clip, demo]);
+  function disconnect() {
+    if (!auto.current) return;
+    clearTimeout(auto.current.timeout);
+    clearInterval(auto.current.check);
+    auto.current = null;
+    setPaired(false);
+    send("cancel");
+    history.replaceState(null, "", location.pathname);
+  }
+  function endAuto() {
+    if (!auto.current) return;
+    const session = current.current;
+    disconnect();
+    if (session?.stop) session.stop();
+    else {
+      reset();
+      setError(
+        "Automatic recording canceled or meeting ended before recording began.",
+      );
+    }
+  }
+  useEffect(
+    () =>
+      connect({
+        installed: () => setInstalled(true),
+        paired(live) {
+          auto.current = { live };
+          setPaired(true);
+          setStage(live ? "Detected" : "Paired");
+        },
+        change(live) {
+          const a = auto.current;
+          if (!a) return;
+          a.live = live;
+          if (live && !a.requested) setStage("Detected");
+          if (!live) return endAuto();
+          if (a.prepared && !current.current?.stop) start();
+        },
+        capture(streamId) {
+          if (!auto.current?.requested) return;
+          if (!streamId) {
+            reset();
+            setError(
+              "Could not access the meeting. Click the CallSaar icon on the meeting tab again.",
+            );
+            return;
+          }
+          share(streamId);
+        },
+        checked(live) {
+          const a = auto.current;
+          if (!a?.requested) return;
+          a.lastCheck = Date.now();
+          if (typeof live !== "boolean" || (a.live && !live)) return endAuto();
+          a.live = live;
+          if (live && a.prepared && !current.current?.stop) start();
+        },
+        ended: endAuto,
+      }),
+    [],
+  );
+  function arm() {
+    const a = auto.current;
+    if (!a) return;
+    a.requested = true;
+    a.lastCheck = Date.now();
+    a.check = setInterval(() => {
+      if (Date.now() - a.lastCheck > 20000) {
+        endAuto();
+        return;
+      }
+      send("probe");
+    }, 5000);
+    setStage("Connecting");
+    a.timeout = setTimeout(
+      () => {
+        if (auto.current === a && !current.current?.stop) {
+          reset();
+          setError("Arming expired. Reopen CallSaar from the meeting tab.");
+        }
+      },
+      10 * 60 * 1000,
+    );
+    send("capture");
+  }
   function show(title) {
     setModal(title);
     dialog.current.showModal();
   }
   function reset() {
+    disconnect();
     current.current?.close();
     current.current = null;
     setStage("Ready");
     setError("");
+    checkpoint.current = { pending: Promise.resolve() };
+    setDetails(null);
+    setRecordId("");
+    setSaveError("");
     setClip(null);
     setUrl("");
     setNotes(null);
@@ -219,18 +419,16 @@ export default function Home() {
     setCopy("Copy notes");
   }
   function review(file, broken = false) {
+    disconnect();
     if (!file) return;
     if (file !== "sample" && (!audioType(file) || !file.size))
       return setError(
         "Choose a non-empty MP3, WAV, M4A, OGG, AAC, FLAC or WebM audio file.",
       );
     setError(
-      broken
-        ? "Recording interrupted. Check the audio before generating."
-        : file.size > limit
-          ? "Audio exceeds 14 MB. Download and trim it before uploading."
-          : "",
+      broken ? "Recording interrupted. Check the audio before generating." : "",
     );
+    if (file !== "sample") persistAudio(file);
     setClip(file);
     setStage("Review");
     if (file === "sample") {
@@ -238,7 +436,7 @@ export default function Home() {
       setStage("Sample");
     }
   }
-  async function share() {
+  async function share(streamId) {
     dialog.current.close();
     setError("");
     if (!navigator.mediaDevices?.getDisplayMedia || !window.MediaRecorder)
@@ -249,17 +447,28 @@ export default function Home() {
     current.current = session;
     setStage("Connecting");
     try {
-      await capture(session, () => {
-        if (session.stop) session.stop();
-        else {
-          session.close();
-          setStage("Share again");
-          setError("Sharing ended before recording started.");
-        }
-      });
-      if (!session.closed) setStage("Audio check");
+      await capture(
+        session,
+        () => {
+          if (session.stop) session.stop();
+          else {
+            disconnect();
+            session.close();
+            setStage("Share again");
+            setError("Sharing ended before recording started.");
+          }
+        },
+        streamId,
+      );
+      if (session.closed) return;
+      if (streamId && auto.current) {
+        auto.current.prepared = true;
+        if (auto.current.live) start();
+        else setStage("Armed");
+      } else setStage("Audio check");
     } catch (e) {
       if (session.closed || current.current !== session) return;
+      disconnect();
       session.close?.();
       setError(
         e.name === "NotAllowedError"
@@ -271,11 +480,19 @@ export default function Home() {
   }
   function start() {
     try {
-      current.current.start(review, () => {
-        reset();
-        setError("No audio was recorded. Check both sources and try again.");
-      });
+      current.current.start(
+        review,
+        () => {
+          reset();
+          setError("No audio was recorded. Check both sources and try again.");
+        },
+        persistAudio,
+      );
       setStage("Recording");
+      if (auto.current) {
+        clearTimeout(auto.current.timeout);
+        send("recording");
+      }
     } catch {
       reset();
       setError(
@@ -283,15 +500,31 @@ export default function Home() {
       );
     }
   }
+  function togglePause() {
+    if (paused) {
+      current.current.resume();
+      setStage("Recording");
+    } else {
+      setSaving(true);
+      current.current.pause();
+      setStage("Paused");
+    }
+    if (auto.current) send(paused ? "recording" : "paused");
+  }
   async function generate() {
     player.current?.pause();
     setStage("Generating");
     setError("");
     try {
       const form = new FormData();
-      form.append("audio", clip);
+      if (clip.id) {
+        const response = await fetch(audioUrl(clip.id));
+        if (!response.ok) throw Error();
+        form.append("audio", await response.blob(), clip.name);
+      } else form.append("audio", clip);
       const res = await fetch("/api/summarize", {
         method: "POST",
+        headers: { "x-owner": profile.id, "x-callsaar": "1" },
         body: form,
         signal: AbortSignal.timeout(100000),
       });
@@ -302,6 +535,7 @@ export default function Home() {
         return;
       }
       setNotes(body);
+      save(clip, body, recordId);
       setStage("Complete");
     } catch {
       setError("Request failed. Your audio is still here. Please retry.");
@@ -342,13 +576,29 @@ export default function Home() {
             CallSaar
           </div>
           <nav className="flex items-center">
+            <button
+              className="auto-link"
+              onClick={() => show("Call detection")}
+            >
+              <AudioLines />
+              {installed ? "Detection on" : "Auto-detect"}
+            </button>
+            <button
+              disabled={
+                saving || editing || busy || !!saveError || (!ready && !clip)
+              }
+              onClick={() => show("My recordings")}
+            >
+              <LibraryBig />
+              Library
+            </button>
             <button onClick={() => show("How it works")}>
               <CircleHelp />
               How it works
             </button>
-            <button onClick={() => show("Privacy")}>
-              <ShieldCheck />
-              Privacy
+            <button onClick={() => show("Account")}>
+              <UserRound />
+              Account
             </button>
           </nav>
         </div>
@@ -390,7 +640,9 @@ export default function Home() {
                 Audio source
               </h2>
               <small
-                className={"status " + (recording ? "live" : "")}
+                className={
+                  "status " + (paused ? "on-hold" : recording ? "live" : "")
+                }
                 aria-live="polite"
               >
                 <i />
@@ -459,17 +711,50 @@ export default function Home() {
                   <Download />
                   Download audio
                 </a>
-                {!notes && (
+                {!demo && (
+                  <div className="save-status" role="status">
+                    {saving ? (
+                      "Saving to library…"
+                    ) : saveError ? (
+                      <>
+                        <span className="error">{saveError}</span>
+                        <button
+                          className="link"
+                          onClick={() => save(clip, notes, recordId)}
+                        >
+                          Retry save
+                        </button>
+                      </>
+                    ) : (
+                      "Saved on this computer"
+                    )}
+                  </div>
+                )}
+                {details?.relative && (
+                  <small className="disk-path">
+                    Data folder / {details.relative}
+                  </small>
+                )}
+                {clip.size > limit ? (
                   <p>
-                    Generating notes sends this audio to Google Gemini. Make
-                    sure everyone has agreed.
+                    Audio over 14 MB is available for playback and download.
+                    Trim a copy to generate notes.
                   </p>
+                ) : (
+                  !notes && (
+                    <p>
+                      Generating notes sends this audio to Google Gemini. Make
+                      sure everyone has agreed.
+                    </p>
+                  )
                 )}
                 <div className="buttons">
                   {!notes && (
                     <button
                       className="primary"
-                      disabled={busy || clip.size > limit}
+                      disabled={
+                        busy || saving || !!saveError || clip.size > limit
+                      }
                       onClick={generate}
                     >
                       {busy ? (
@@ -486,43 +771,105 @@ export default function Home() {
                   )}
                   <button
                     className="secondary"
-                    disabled={busy}
-                    onClick={() =>
-                      notes && !demo ? show("Start over?") : reset()
-                    }
+                    disabled={busy || saving || editing}
+                    onClick={() => (saveError ? show("Start over?") : reset())}
                   >
-                    {notes ? "Start over" : "Discard"}
+                    {notes
+                      ? "Start over"
+                      : recordId
+                        ? "Close recording"
+                        : "Discard"}
                   </button>
                 </div>
               </div>
             ) : (
               <div className="review">
-                {(recording || stage === "Audio check") && (
+                {(stage === "Detected" || stage === "Paired") && (
+                  <>
+                    <h3>Record this meeting automatically?</h3>
+                    <p>
+                      With everyone’s permission, arm the selected tab and
+                      microphone for up to 10 minutes. Recording starts when the
+                      call connects, or immediately if already connected.
+                    </p>
+                    <p>
+                      Your mic is recorded even if muted in the meeting. Use
+                      headphones and check that recording stops at hang-up.
+                    </p>
+                    <button className="primary" onClick={arm}>
+                      Everyone agrees · Arm this call
+                    </button>
+                  </>
+                )}
+                {stage === "Armed" && <h3>Waiting for the call to connect…</h3>}
+                {(recording ||
+                  stage === "Armed" ||
+                  stage === "Audio check") && (
                   <Levels session={current.current} recording={recording} />
                 )}
                 {stage === "Connecting" && (
                   <p>
-                    Choose the WhatsApp tab, share tab audio and allow
-                    microphone access.
+                    {paired
+                      ? "Allow microphone access to arm this meeting."
+                      : "Choose the meeting tab, share tab audio and allow microphone access."}
                   </p>
                 )}
                 {recording ? (
-                  <button
-                    className="stop"
-                    onClick={() => current.current.stop()}
-                  >
-                    <Square fill="currentColor" />
-                    Stop recording
-                  </button>
+                  <>
+                    {paused && (
+                      <div role="status" className="save-status mb-4">
+                        {saving ? (
+                          "Saving audio to disk…"
+                        ) : saveError ? (
+                          <span className="error">
+                            {saveError} Stop to retry or download.
+                          </span>
+                        ) : (
+                          <>
+                            Saved on this computer
+                            <small className="disk-path">
+                              {details?.relative}
+                            </small>
+                          </>
+                        )}
+                      </div>
+                    )}
+                    <div className="buttons">
+                      <button
+                        className="secondary"
+                        disabled={paused && saving}
+                        onClick={togglePause}
+                      >
+                        {paused ? (
+                          <>
+                            <Play />
+                            Resume
+                          </>
+                        ) : (
+                          <>
+                            <Pause />
+                            Pause
+                          </>
+                        )}
+                      </button>
+                      <button
+                        className="stop"
+                        onClick={() => current.current.stop()}
+                      >
+                        <Square fill="currentColor" />
+                        Stop recording
+                      </button>
+                    </div>
+                  </>
                 ) : (
                   <>
-                    {stage === "Audio check" && (
+                    {(stage === "Audio check" || stage === "Armed") && (
                       <button className="primary" onClick={start}>
                         Start recording
                       </button>
                     )}
                     {stage === "Share again" && (
-                      <button className="primary" onClick={share}>
+                      <button className="primary" onClick={() => share()}>
                         Share again with tab audio
                       </button>
                     )}
@@ -556,6 +903,14 @@ export default function Home() {
                 {copy}
               </button>
             </div>
+            {recordId && (paused || clip) && !saving && (
+              <Transcript
+                key={recordId + stage}
+                id={recordId}
+                profile={profile}
+                initial={details}
+              />
+            )}
             {busy ? (
               <div className="loading" role="status">
                 Generating English notes…
@@ -567,8 +922,10 @@ export default function Home() {
                 </div>
               </div>
             ) : notes ? (
-              <Notes {...{ notes, setNotes, editing, setEditing }} />
-            ) : (
+              <Notes
+                {...{ notes, setNotes, editing, setEditing: editNotes, saving }}
+              />
+            ) : recordId && (paused || clip) ? null : (
               <div className="empty">
                 <Paper />
                 <h3>Your notes will appear here</h3>
@@ -582,17 +939,86 @@ export default function Home() {
         </div>
         <footer>
           <LockKeyhole />
-          Audio stays in this tab until you generate notes.
+          Audio saves to local disk. Short transcripts stay in your library.
         </footer>
       </main>
-      <dialog ref={dialog} aria-labelledby="title">
+      <dialog
+        className={modal === "My recordings" ? "wide" : ""}
+        ref={dialog}
+        aria-labelledby="title"
+        onClose={() => setModal("")}
+      >
         <div className="bar">
           <h2 id="title">{modal}</h2>
           <button aria-label="Close" onClick={() => dialog.current.close()}>
             <X />
           </button>
         </div>
-        {modal === "Before recording" ? (
+        {modal === "My recordings" ? (
+          <Library
+            profile={profile}
+            open={restore}
+            removed={(id) => {
+              if (id === recordId) reset();
+            }}
+          />
+        ) : modal === "Account" ? (
+          <>
+            <p>
+              Signed in as <b>@{profile.name}</b>
+            </p>
+            <button className="link" onClick={() => setModal("Privacy")}>
+              <ShieldCheck />
+              Privacy and storage
+            </button>
+            <button
+              className="secondary mt-5"
+              disabled={
+                saving || busy || editing || !!saveError || (!ready && !clip)
+              }
+              onClick={async () => {
+                try {
+                  await logout();
+                } catch {
+                  setError("Sign out failed. Please retry.");
+                  dialog.current.close();
+                }
+              }}
+            >
+              Sign out
+            </button>
+          </>
+        ) : modal === "Call detection" ? (
+          <>
+            <p>
+              {installed
+                ? "The CallSaar extension is connected."
+                : "Install the CallSaar Chrome extension to detect calls in other tabs."}
+            </p>
+            {!installed && (
+              <p>
+                In desktop Chrome, open <b>chrome://extensions</b>, enable
+                Developer mode, choose <b>Load unpacked</b> and select{" "}
+                <b>D:\CallSaar\extension</b>. Pin CallSaar and reload your
+                meeting tabs and this page.
+              </p>
+            )}
+            <p>
+              WhatsApp Web, Google Meet, Teams and Zoom show a prompt when
+              meeting controls appear. For other HTTPS meetings, click the
+              extension to check for compatible controls.
+            </p>
+            <p>
+              Click CallSaar in the meeting tab’s toolbar or press{" "}
+              <b>Alt + Shift + S</b>. Confirm consent to arm that tab. Check the
+              recording indicator and stop manually if detection misses a
+              change.
+            </p>
+            <p>
+              Detection runs locally. Keep this app running at 127.0.0.1:3000.
+            </p>
+          </>
+        ) : modal === "Before recording" ? (
           <>
             <p>
               Get everyone’s permission to record and send audio to Gemini. In
@@ -600,25 +1026,28 @@ export default function Home() {
               and allow microphone access.
             </p>
             <p>
-              Use headphones to reduce echo. Recording stops at about 14 MB or
-              when you stop sharing.
+              Use headphones to reduce echo. Stop recording or end sharing to
+              save the call to your account.
             </p>
-            <button className="primary" onClick={share}>
+            <button className="primary" onClick={() => share()}>
               Everyone agrees · Choose tab
             </button>
           </>
         ) : modal === "Privacy" ? (
           <p>
-            Recordings and uploads stay in memory until you generate notes. Then
-            CallSaar sends the audio through its server to Google Gemini.
-            CallSaar saves no call history. Download your audio before closing
-            this tab. The sample runs locally.
+            Audio saves on pause, stop or upload in the local server data folder
+            (by default, .callsaar inside the project). CallSaar transcribes the
+            first 30 seconds locally. Transcripts and notes stay in your account
+            until you delete them from your library. The sample stays in your
+            browser. Only Generate notes or Retry sends audio to Google Gemini.
+            There are no daily or monthly recording limits. Storage depends on
+            available disk space.
           </p>
         ) : modal === "Start over?" ? (
           <>
             <p>
-              This clears your audio and edited notes. Download or copy anything
-              you want to keep first.
+              Your changes were not saved. Download the audio or copy your notes
+              before closing.
             </p>
             <button
               className="primary"
@@ -633,10 +1062,13 @@ export default function Home() {
         ) : (
           <>
             <p>
-              1. Record a browser tab with your mic, upload audio up to 14 MB,
-              or try the Hinglish sample.
+              1. Record a browser tab with your mic, upload audio, or try the
+              Hinglish sample.
             </p>
-            <p>2. Review playback and generate English notes.</p>
+            <p>
+              2. Review saved audio in Library. Generate English notes for clips
+              up to 14 MB.
+            </p>
             <p>
               3. Check names and dates, edit the notes and copy your follow-up.
             </p>

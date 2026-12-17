@@ -1,3 +1,4 @@
+import { user, denied } from "../../../server/store.js";
 import { audioType, limit } from "../../audio.js";
 const string = { type: "STRING" };
 function object(properties) {
@@ -31,6 +32,7 @@ function valid(n) {
 }
 const fail = (error, status = 502) => Response.json({ error }, { status });
 export async function POST(req) {
+  if (!user(req)) return denied();
   if (Number(req.headers.get("content-length")) > limit + 65536)
     return fail("Choose audio under 14 MB.", 413);
   const form = await req.formData().catch(() => null);
