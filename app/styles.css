@@ -1016,3 +1016,15 @@ section:has(.on-hold) .timer i {
   font-size: 13px;
   text-align: left;
 }
+
+.follow {
+  margin-top: 20px;
+}
+.follow textarea {
+  line-height: 1.55;
+  margin: 0 0 8px;
+  resize: vertical;
+}
+.follow .buttons {
+  font-size: 14px;
+}

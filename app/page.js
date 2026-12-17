@@ -34,6 +34,7 @@ import {
   WindowsLink,
 } from "./library";
 import { connect, send } from "./extension";
+import FollowUp from "./follow-up";
 import { Wave, Paper } from "./art";
 import { capture } from "./capture";
 import { sample, audioType, limit } from "./audio";
@@ -182,6 +183,7 @@ function Notes({ notes, setNotes, editing, setEditing, saving }) {
           Add task
         </button>
       )}
+      {!editing && <FollowUp notes={notes} />}
     </div>
   );
 }
