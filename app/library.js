@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { AudioLines, Trash2 } from "lucide-react";
 import { request } from "./login";
 
@@ -90,23 +90,35 @@ export function Library({ profile, open, removed, desktopVersion }) {
   const [data, setData] = useState(null),
     [error, setError] = useState(""),
     [selected, select] = useState(null);
+  const [query, setQuery] = useState("");
+  const version = useRef(0);
   async function load(previous = []) {
+    const ticket = ++version.current;
     setError("");
     try {
       const page = await request(
-        "/api/recordings?offset=" + previous.length,
+        "/api/recordings?offset=" +
+          previous.length +
+          "&q=" +
+          encodeURIComponent(query.trim()),
         "GET",
         undefined,
         profile.id,
       );
+      if (ticket !== version.current) return;
       setData({ ...page, items: [...previous, ...page.items] });
     } catch (e) {
-      setError(e.message);
+      if (ticket === version.current) setError(e.message);
     }
   }
   useEffect(() => {
-    if (!selected) load();
-  }, [desktopVersion, selected]);
+    if (selected) return;
+    const timer = setTimeout(() => load(), query ? 220 : 0);
+    return () => {
+      version.current++;
+      clearTimeout(timer);
+    };
+  }, [desktopVersion, selected, query]);
   async function remove() {
     try {
       await request(audioUrl(selected.id), "DELETE", undefined, profile.id);
@@ -139,9 +151,26 @@ export function Library({ profile, open, removed, desktopVersion }) {
           <p>
             Saved for <b>@{profile.name}</b> until you delete them.
           </p>
+          <input
+            type="search"
+            className="find mb-3"
+            autoFocus
+            aria-label="Search all calls"
+            placeholder="Search names, transcripts and notes"
+            maxLength={180}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setData(null);
+            }}
+          />
           {!data && !error && "Loading recordings…"}
           {data?.items.length === 0 && (
-            <p>Your recordings and uploads will appear here.</p>
+            <p>
+              {query.trim()
+                ? "No matching calls. Try a shorter phrase."
+                : "Your recordings and uploads will appear here."}
+            </p>
           )}
           {data?.items.map((row) => (
             <div key={row.id} className="saved-row">
@@ -152,8 +181,21 @@ export function Library({ profile, open, removed, desktopVersion }) {
                   {row.state === "pending" && (
                     <small>Transcribing locally…</small>
                   )}
-                  {row.transcript && (
-                    <small className="preview-text">{row.transcript}</small>
+                  {row.hit ? (
+                    <small className="preview-text">
+                      <b>
+                        {Math.floor(row.hit.start / 60)}:
+                        {String(Math.floor(row.hit.start % 60)).padStart(
+                          2,
+                          "0",
+                        )}
+                      </b>{" "}
+                      &middot; {row.hit.text}
+                    </small>
+                  ) : (
+                    row.transcript && (
+                      <small className="preview-text">{row.transcript}</small>
+                    )
                   )}
                   <small>
                     {new Date(row.created).toLocaleString()} ·{" "}

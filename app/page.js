@@ -428,6 +428,23 @@ function Workspace({ profile, logout }) {
     );
     send("capture");
   }
+  const libraryBlocked =
+    saving || editing || busy || !!saveError || (!ready && !clip);
+  useEffect(() => {
+    function shortcut(e) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "k" &&
+        !libraryBlocked &&
+        !dialog.current.open
+      ) {
+        e.preventDefault();
+        show("My recordings");
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [libraryBlocked]);
   function show(title) {
     setModal(title);
     dialog.current.showModal();
@@ -617,9 +634,8 @@ function Workspace({ profile, logout }) {
               {installed ? "Detection on" : "Auto-detect"}
             </button>
             <button
-              disabled={
-                saving || editing || busy || !!saveError || (!ready && !clip)
-              }
+              disabled={libraryBlocked}
+              title="Search calls (Ctrl+K)"
               onClick={() => show("My recordings")}
             >
               <LibraryBig />
@@ -816,7 +832,15 @@ function Workspace({ profile, logout }) {
                     {demo && (
                       <p>Synthetic conversation with prepared English notes.</p>
                     )}
-                    <audio controls ref={player} src={url || undefined} />
+                    <audio
+                      controls
+                      ref={player}
+                      src={url || undefined}
+                      onLoadedMetadata={(e) => {
+                        if (clip.hit)
+                          e.currentTarget.currentTime = clip.hit.start;
+                      }}
+                    />
                     <div className="speeds" key={url}>
                       Playback
                       {[1, 1.25, 1.5, 2, 3].map((speed) => (

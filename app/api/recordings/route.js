@@ -54,19 +54,40 @@ export async function GET(req) {
   }
   if (!params.has("id")) {
     const offset = Math.max(0, Number.parseInt(params.get("offset")) || 0);
-    const rows = db()
-      .prepare(
-        "SELECT " +
-          fields +
-          records +
-          " ORDER BY created DESC,r.id LIMIT 21 OFFSET ?",
-      )
-      .all(account.id, offset);
+    const query = params.get("q")?.trim().slice(0, 180);
+    const rows = query
+      ? db()
+          .prepare(
+            `
+      SELECT ${fields},
+       (SELECT value FROM json_each(t.segments)
+        WHERE instr(lower(json_extract(value,'$.text')),lower($q)) LIMIT 1) AS hit
+      FROM recordings r LEFT JOIN local_audio a ON r.id=a.id
+      LEFT JOIN timelines t ON t.id=a.id AND t.revision=a.revision
+      WHERE r.owner=$owner AND (instr(lower(name),lower($q))
+       OR instr(lower(transcript),lower($q))
+       OR EXISTS (SELECT 1 FROM json_tree(notes) WHERE type='text' AND instr(lower(value),lower($q)))
+       OR hit IS NOT NULL)
+      ORDER BY created DESC,r.id LIMIT 21 OFFSET $offset`,
+          )
+          .all({ q: query, owner: account.id, offset })
+      : db()
+          .prepare(
+            "SELECT " +
+              fields +
+              records +
+              " ORDER BY created DESC,r.id LIMIT 21 OFFSET ?",
+          )
+          .all(account.id, offset);
     return json({
       more: rows.length > 20,
       items: rows
         .slice(0, 20)
-        .map((r) => ({ ...r, notes: JSON.parse(r.notes) })),
+        .map((r) => ({
+          ...r,
+          hit: r.hit ? JSON.parse(r.hit) : null,
+          notes: JSON.parse(r.notes),
+        })),
     });
   }
   const row = owned(req, account.id);
