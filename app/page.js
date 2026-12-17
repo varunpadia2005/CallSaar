@@ -47,7 +47,7 @@ function Levels({ session }) {
         Speak and check for movement on both meters. Choose Start recording when
         you’re ready.
       </p>
-      {["Your mic", "Tab audio"].map((label, i) => (
+      {["Your mic",session.desktop?"Windows audio":"Tab audio"].map((label, i) => (
         <label key={label}>
           {label}
           <span
@@ -258,6 +258,7 @@ function Workspace({ profile, logout }) {
     [modal, setModal] = useState("");
   const [installed, setInstalled] = useState(false);
   const [paired, setPaired] = useState(false);
+  const [desktop,setDesktop]=useState(false);
   const [checkFirst, setCheckFirst] = useState(false);
   const [waitingMic, setWaitingMic] = useState(false);
   const auto = useRef(null);
@@ -448,7 +449,7 @@ function Workspace({ profile, logout }) {
             setError("Sharing ended before recording started.");
           }
         },
-        streamId,
+        streamId, !streamId && desktop,
       );
       if (session.closed) return;
       if (streamId && auto.current) {
@@ -661,7 +662,7 @@ function Workspace({ profile, logout }) {
                     <div className="buttons">
                       <button
                         className="primary"
-                        onClick={() => show("Before recording")}
+                        onClick={() => {setDesktop(false);show("Before recording")}}
                       >
                         <MonitorUp />
                         Record a tab
@@ -674,6 +675,7 @@ function Workspace({ profile, logout }) {
                         Upload audio
                       </button>
                     </div>
+                    <button className="link mx-auto mt-4" onClick={()=>{setDesktop(true);show("Before recording")}}><MonitorUp/>Record WhatsApp Desktop</button>
                     <input
                       type="file"
                       hidden
@@ -822,15 +824,15 @@ function Workspace({ profile, logout }) {
                         <LoaderCircle className="mx-auto animate-spin text-teal-600" />
                         <h3 className="mt-3">
                           {waitingMic
-                            ? "Tab connected · Waiting for mic"
+                            ? "Audio connected · Waiting for mic"
                             : paired
                               ? "Connecting meeting…"
-                              : "Choose the call tab"}
+                              : desktop?"Choose Entire Screen":"Choose the call tab"}
                         </h3>
                         <p>
                           {waitingMic
                             ? "Allow microphone access to continue."
-                            : "Enable Share tab audio and choose Share."}{" "}
+                            : desktop?"Enable Share system audio and choose Share.":"Enable Share tab audio and choose Share."}{" "}
                           Recording hasn’t started yet.
                         </p>
                       </div>
@@ -842,7 +844,7 @@ function Workspace({ profile, logout }) {
                     )}
                     {stage === "Share again" && (
                       <button className="primary" onClick={() => share()}>
-                        Share again with tab audio
+                        {desktop?"Share again with system audio":"Share again with tab audio"}
                       </button>
                     )}
                     <button className="secondary mt-3" onClick={reset}>
@@ -1002,13 +1004,13 @@ function Workspace({ profile, logout }) {
               Get everyone’s permission to record. Your microphone is captured
               even if you mute yourself in the meeting.
             </p>
+            <button className="link mb-3" onClick={()=>setDesktop(!desktop)}>{desktop?"Switch to browser tab":"Using WhatsApp Desktop? Switch to Windows audio"}</button>
             <ol className="share-steps">
               <li>
-                Choose <b>Chrome Tab</b> and select the tab where you hear the
-                call.
+                {desktop?<>Choose <b>Entire Screen</b> and select your screen. All Windows playback, including notifications, may be captured. No video is saved.</>:<>Choose <b>Chrome Tab</b> and select the tab where you hear the call.</>}
               </li>
               <li>
-                Turn on <b>Share tab audio</b> and click <b>Share</b>.
+                Turn on <b>{desktop?"Share system audio":"Share tab audio"}</b> and click <b>Share</b>.
               </li>
               <li>
                 Allow microphone access.{" "}

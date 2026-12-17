@@ -1,4 +1,4 @@
-export async function capture(session, onEnd, streamId) {
+export async function capture(session, onEnd, streamId, desktop=false) {
   const ctx = new AudioContext();
   const streams = [];
   session.close = () => {
@@ -38,22 +38,25 @@ export async function capture(session, onEnd, streamId) {
           video: false,
         })
       : await navigator.mediaDevices.getDisplayMedia({
-          video: true,
+          video: desktop?{displaySurface:"monitor"}:true,
           audio: true,
           controller,
           preferCurrentTab: false,
           selfBrowserSurface: "exclude",
-          systemAudio: "exclude",
+          systemAudio: desktop?"include":"exclude",
+          windowAudio: desktop?"system":"exclude",
         }),
   );
   const surface = tab.getVideoTracks()[0]?.getSettings().displaySurface;
-  if (surface && surface !== "browser")
+  if (desktop && surface==="browser")throw Error("For WhatsApp Desktop, select Entire Screen and enable Share system audio.");
+  if (!desktop && surface && surface !== "browser")
     throw Error("Select a browser tab instead of a window or screen.");
   if (!tab.getAudioTracks().length)
     throw Error(
-      "No tab audio detected. Enable “Share tab audio” in the picker.",
+      desktop?"No Windows audio detected. Choose Entire Screen and enable Share system audio.":"No tab audio detected. Enable “Share tab audio” in the picker.",
     );
-  session.tabLabel = streamId
+  session.desktop=desktop;
+  session.tabLabel = desktop?"Windows audio + microphone":streamId
     ? "Meeting tab + microphone"
     : "Chrome tab + microphone";
   session.waitForMic?.();

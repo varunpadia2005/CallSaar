@@ -128,7 +128,7 @@ export default function Recorder({
   const warning = trouble
     ? "Audio data stopped arriving. Stop and check playback before continuing."
     : missing[1]
-      ? "Tab audio is quiet. If someone is speaking, check that you shared the call tab with audio."
+      ? session.desktop?"Windows audio is quiet. Check that WhatsApp is playing through the Windows default output and system audio sharing is on.":"Tab audio is quiet. If someone is speaking, check that you shared the call tab with audio."
       : missing[0]
         ? "Your mic is quiet. Speak and check your microphone input."
         : "";
@@ -174,7 +174,7 @@ export default function Recorder({
           captured{!compact && <> · {session.tabLabel}</>}
         </div>
         <div className="rec-inputs">
-          {["Your mic", "Tab audio"].map((name, i) => (
+          {["Your mic",session.desktop?"Windows audio":"Tab audio"].map((name, i) => (
             <div key={name}>
               <div className="rec-label">
                 {i ? <Monitor size={17} /> : <Mic size={17} />}
@@ -251,7 +251,7 @@ export default function Recorder({
       <p>
         {paused
           ? details?.relative
-          : "Pause or stop to save to disk. Ending tab sharing also stops recording."}
+          : "Pause or stop to save to disk. Ending sharing also stops recording."}
       </p>
     </div>
   );
