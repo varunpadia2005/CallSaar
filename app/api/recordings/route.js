@@ -14,6 +14,7 @@ import {
   denied,
 } from "../../../server/store.js";
 import { audioType } from "../../audio.js";
+import { windowsStatus } from "../../../server/windows.js";
 
 const file = (row) => path.join(folder, row.relative || row.id + ".audio");
 const fields = "r.id,name,size,created,notes,relative,state,transcript";
@@ -47,6 +48,7 @@ export async function GET(req) {
       )
       .get(account.id);
     return json({
+      windows: await windowsStatus(account.id),
       latest: row ? { ...row, notes: JSON.parse(row.notes) } : null,
     });
   }

@@ -1,8 +1,9 @@
 """Manual WASAPI recorder for Windows desktop calls. No capture before consent."""
 import os
+import json
 import time
 import wave
-from desktop_sync import FOLDER, destination, link
+from desktop_sync import DATA, FOLDER, destination, link
 from datetime import datetime
 from threading import Lock
 import tkinter as tk
@@ -97,10 +98,26 @@ def main():
     mix=None
     path=None
     account=None
+    heartbeat=None
+    def report(seconds=None, peaks=None):
+        nonlocal heartbeat
+        target_file = DATA / ("windows-"+account[0]+".json") if account else None
+        try:
+            if heartbeat and heartbeat != target_file:
+                heartbeat.unlink(missing_ok=True)
+            heartbeat = target_file
+            if heartbeat:
+                temp = heartbeat.with_suffix(f".{os.getpid()}.tmp")
+                temp.write_text(json.dumps(dict(seconds=seconds, peaks=peaks)))
+                os.replace(temp, heartbeat)
+        except OSError:
+            pass  # A missing browser meter must never interrupt capture.
+
     def update_account():
         nonlocal account
         if mix is None:
             account=destination()
+            report()
             target.config(text=("Library · @"+account[1]) if account else "Local only · Sign in or choose Windows linking in Account")
         root.after(2500,update_account)
 
@@ -112,6 +129,7 @@ def main():
         if mix:
             mix.flush(True)
             mix=None
+            report()
             title.config(text="Saved on this computer",fg="#007f73")
             status.config(text=str(path))
             if account and publish:
@@ -168,6 +186,7 @@ def main():
             title.config(text=f"● Recording   {seconds//60:02d}:{seconds%60:02d}",fg="#bc2840")
             try:
                 peaks=mix.flush()
+                report(seconds, peaks)
                 for i,peak in enumerate(peaks):
                     meters[i]["value"]=min(100,150*np.sqrt(peak))
                     labels[i].config(text=["Windows audio","Microphone"][i]+(" · Signal" if peak>.002 else " · Quiet"))
@@ -185,7 +204,10 @@ def main():
     status=label("Stop and save links the WAV to the account shown above.",9)
     ttk.Button(root,text="Open recordings folder",command=lambda: (FOLDER.mkdir(parents=True,exist_ok=True),os.startfile(FOLDER))).pack()
     def close():
+        nonlocal account
         stop()
+        account=None
+        report()
         audio.terminate()
         root.destroy()
     root.protocol("WM_DELETE_WINDOW",close)

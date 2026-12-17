@@ -28,6 +28,12 @@ def destination():
     try:
         with closing(connection()) as db:
             now = int(time.time()*1000)
+            owner = os.getenv("CALLSAAR_OWNER")
+            if owner:
+                return db.execute(
+                    "SELECT u.id,u.name FROM users u JOIN sessions s ON s.owner=u.id "
+                    "WHERE u.id=? AND s.expires>? LIMIT 1", (owner, now)
+                ).fetchone()
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='desktop_link'").fetchone():
                 selected = db.execute(
                     "SELECT u.id,u.name FROM desktop_link d JOIN sessions s ON s.token=d.session "
