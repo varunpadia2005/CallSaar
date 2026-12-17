@@ -987,3 +987,32 @@ section:has(.on-hold) .timer i {
   padding: 10px 12px;
   font-size: 14px;
 }
+
+.promise {
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+  overflow-wrap: anywhere;
+}
+.promise label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 650;
+}
+.promise input {
+  width: auto;
+  accent-color: var(--teal);
+}
+.promise input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.promise small {
+  display: block;
+  margin: 6px 0;
+}
+.promise button {
+  font-size: 13px;
+  text-align: left;
+}

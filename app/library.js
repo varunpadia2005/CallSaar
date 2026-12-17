@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { AudioLines, Trash2 } from "lucide-react";
+import Commitments from "./commitments";
 import { request } from "./login";
 
 export const audioUrl = (id) => "/api/recordings?id=" + id;
@@ -91,6 +92,7 @@ export function Library({ profile, open, removed, desktopVersion }) {
     [error, setError] = useState(""),
     [selected, select] = useState(null);
   const [query, setQuery] = useState("");
+  const [tasks, setTasks] = useState(false);
   const version = useRef(0);
   async function load(previous = []) {
     const ticket = ++version.current;
@@ -130,7 +132,19 @@ export function Library({ profile, open, removed, desktopVersion }) {
   }
   return (
     <div className="library">
-      {selected ? (
+      {!selected && (
+        <div className="speeds mb-4">
+          <button aria-pressed={!tasks} onClick={() => setTasks(false)}>
+            Recordings
+          </button>
+          <button aria-pressed={tasks} onClick={() => setTasks(true)}>
+            Commitments
+          </button>
+        </div>
+      )}
+      {tasks ? (
+        <Commitments profile={profile} open={open} />
+      ) : selected ? (
         <>
           <p>
             Permanently delete{" "}

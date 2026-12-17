@@ -22,6 +22,7 @@ export function db() {
  CREATE TABLE IF NOT EXISTS recordings(id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id),name TEXT NOT NULL,mime TEXT NOT NULL,size INTEGER NOT NULL,created INTEGER NOT NULL,notes TEXT);
  CREATE TABLE IF NOT EXISTS local_audio(id TEXT PRIMARY KEY REFERENCES recordings(id) ON DELETE CASCADE,relative TEXT NOT NULL,state TEXT NOT NULL,transcript TEXT,revision TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS timelines(id TEXT PRIMARY KEY REFERENCES local_audio(id) ON DELETE CASCADE,revision TEXT NOT NULL,segments TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS commitments(recording TEXT REFERENCES recordings(id) ON DELETE CASCADE, taskKey TEXT, completed INTEGER NOT NULL, deadline TEXT NOT NULL, PRIMARY KEY(recording,taskKey));
  CREATE INDEX IF NOT EXISTS history ON recordings(owner,created DESC);
  `);
   return database;
