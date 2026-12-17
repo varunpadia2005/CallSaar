@@ -16,9 +16,6 @@ import {
   LockKeyhole,
   X,
   Download,
-  Square,
-  Pause,
-  Play,
   Sparkles,
   Check,
   Pencil,
@@ -26,6 +23,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import Recorder from "./recorder";
 import { Gate, request } from "./login";
 import { Library, audioUrl, Transcript } from "./library";
 import { connect, send } from "./extension";
@@ -33,33 +31,22 @@ import { Wave, Paper } from "./art";
 import { capture } from "./capture";
 import { sample, audioType, limit } from "./audio";
 
-function Levels({ session, recording }) {
+function Levels({ session }) {
   const [levels, setLevels] = useState([0, 0]);
-  const [elapsed, setElapsed] = useState(0);
+
   useEffect(() => {
     const id = setInterval(() => {
       setLevels(session.meters.map((read) => read()));
-      setElapsed(Math.floor((session.elapsed?.() || 0) / 1000));
     }, 80);
     return () => clearInterval(id);
-  }, [session, recording]);
+  }, [session]);
   return (
     <div className="levels">
-      {recording ? (
-        <strong className="timer">
-          <i />
-          {[Math.floor(elapsed / 60), elapsed % 60]
-            .map((n) => String(n).padStart(2, "0"))
-            .join(":")}
-        </strong>
-      ) : (
-        <>
-          <h3>Check both audio sources</h3>
-          <p>
-            Speak and play sound in the tab. Look for movement on both meters.
-          </p>
-        </>
-      )}
+      <h3>Not recording yet</h3>
+      <p>
+        Speak and check for movement on both meters. Choose Start recording when
+        you’re ready.
+      </p>
       {["Your mic", "Tab audio"].map((label, i) => (
         <label key={label}>
           {label}
@@ -271,6 +258,8 @@ function Workspace({ profile, logout }) {
     [modal, setModal] = useState("");
   const [installed, setInstalled] = useState(false);
   const [paired, setPaired] = useState(false);
+  const [checkFirst, setCheckFirst] = useState(false);
+  const [waitingMic, setWaitingMic] = useState(false);
   const auto = useRef(null);
   const dialog = useRef(),
     input = useRef(),
@@ -443,7 +432,8 @@ function Workspace({ profile, logout }) {
       return setError(
         "Use desktop Chrome on HTTPS or localhost, or upload audio.",
       );
-    const session = {};
+    setWaitingMic(false);
+    const session = { waitForMic: () => setWaitingMic(true) };
     current.current = session;
     setStage("Connecting");
     try {
@@ -465,7 +455,8 @@ function Workspace({ profile, logout }) {
         auto.current.prepared = true;
         if (auto.current.live) start();
         else setStage("Armed");
-      } else setStage("Audio check");
+      } else if (checkFirst) setStage("Audio check");
+      else start();
     } catch (e) {
       if (session.closed || current.current !== session) return;
       disconnect();
@@ -604,265 +595,246 @@ function Workspace({ profile, logout }) {
         </div>
       </header>
       <main className="wrap">
-        <div className="hero">
-          <h1>
-            WhatsApp calls,{" "}
-            <span>
-              clear notes.
-              <svg viewBox="0 0 300 16" aria-hidden="true">
-                <path d="M3 13Q126 -5 295 9Q151 3 3 16Z" fill="#4ac7ad" />
-              </svg>
-            </span>
-          </h1>
-          <p>
-            Turn a conversation into three English bullets and clear next steps.
-          </p>
-        </div>
-        <div className="grid md:grid-cols-2 gap-6 items-start">
-          <section
-            className={drag ? "drag" : ""}
-            onDragOver={(e) => {
-              e.preventDefault();
-              if (ready) setDrag(true);
-            }}
-            onDragLeave={() => setDrag(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDrag(false);
-              if (ready) review(e.dataTransfer.files[0]);
-            }}
-          >
-            <div className="bar">
-              <h2>
-                <span>
-                  <Mic />
-                </span>
-                Audio source
-              </h2>
-              <small
-                className={
-                  "status " + (paused ? "on-hold" : recording ? "live" : "")
-                }
-                aria-live="polite"
-              >
-                <i />
-                {stage}
-              </small>
-            </div>
-            {ready ? (
-              <>
-                <Wave />
-                <div className="buttons">
-                  <button
-                    className="primary"
-                    onClick={() => show("Before recording")}
-                  >
-                    <MonitorUp />
-                    Record a tab
-                  </button>
-                  <button
-                    className="secondary"
-                    onClick={() => input.current.click()}
-                  >
-                    <Upload />
-                    Upload audio
-                  </button>
-                </div>
-                <input
-                  type="file"
-                  hidden
-                  ref={input}
-                  accept="audio/*,.webm,.m4a"
-                  onChange={(e) => {
-                    review(e.target.files[0]);
-                    e.target.value = "";
-                  }}
-                />
-                <p className="hint">
-                  {drag
-                    ? "Drop audio here"
-                    : "or drag and drop an audio file here"}
-                </p>
-                <div className="sample">
-                  <button onClick={() => review("sample")}>
-                    <span>
-                      <Headphones />
-                    </span>
-                    <div>
-                      Try a sample
-                      <small className="block">Hinglish conversation</small>
-                    </div>
-                    <ArrowRight className="ml-auto" />
-                  </button>
-                </div>
-              </>
-            ) : clip ? (
-              <div className="review">
-                <h3>{demo ? "Hinglish sample" : clip.name}</h3>
-                {demo && (
-                  <p>Synthetic conversation with prepared English notes.</p>
-                )}
-                <audio controls ref={player} src={url || undefined} />
-                <a
-                  href={url}
-                  download={demo ? "sample.wav" : clip.name}
-                  className="link"
-                >
-                  <Download />
-                  Download audio
-                </a>
-                {!demo && (
-                  <div className="save-status" role="status">
-                    {saving ? (
-                      "Saving to library…"
-                    ) : saveError ? (
-                      <>
-                        <span className="error">{saveError}</span>
-                        <button
-                          className="link"
-                          onClick={() => save(clip, notes, recordId)}
-                        >
-                          Retry save
-                        </button>
-                      </>
-                    ) : (
-                      "Saved on this computer"
-                    )}
-                  </div>
-                )}
-                {details?.relative && (
-                  <small className="disk-path">
-                    Data folder / {details.relative}
-                  </small>
-                )}
-                {clip.size > limit ? (
-                  <p>
-                    Audio over 14 MB is available for playback and download.
-                    Trim a copy to generate notes.
-                  </p>
-                ) : (
-                  !notes && (
-                    <p>
-                      Generating notes sends this audio to Google Gemini. Make
-                      sure everyone has agreed.
-                    </p>
-                  )
-                )}
-                <div className="buttons">
-                  {!notes && (
-                    <button
-                      className="primary"
-                      disabled={
-                        busy || saving || !!saveError || clip.size > limit
-                      }
-                      onClick={generate}
-                    >
-                      {busy ? (
-                        <LoaderCircle className="animate-spin" />
-                      ) : (
-                        <Sparkles />
-                      )}
-                      {busy
-                        ? "Generating…"
-                        : stage === "Retry"
-                          ? "Retry"
-                          : "Generate notes"}
-                    </button>
-                  )}
-                  <button
-                    className="secondary"
-                    disabled={busy || saving || editing}
-                    onClick={() => (saveError ? show("Start over?") : reset())}
-                  >
-                    {notes
-                      ? "Start over"
-                      : recordId
-                        ? "Close recording"
-                        : "Discard"}
-                  </button>
-                </div>
+        {recording ? (
+          <>
+            <Recorder
+              session={current.current}
+              {...{ paired, paused, saving, saveError, details, togglePause }}
+            />
+            {recordId && paused && !saving && (
+              <div className="rec-transcript">
+                <Transcript id={recordId} profile={profile} initial={details} />
               </div>
-            ) : (
-              <div className="review">
-                {(stage === "Detected" || stage === "Paired") && (
+            )}
+          </>
+        ) : (
+          <>
+            <div className="hero">
+              <h1>
+                WhatsApp calls,{" "}
+                <span>
+                  clear notes.
+                  <svg viewBox="0 0 300 16" aria-hidden="true">
+                    <path d="M3 13Q126 -5 295 9Q151 3 3 16Z" fill="#4ac7ad" />
+                  </svg>
+                </span>
+              </h1>
+              <p>
+                Turn a conversation into three English bullets and clear next
+                steps.
+              </p>
+            </div>
+            <div className="grid md:grid-cols-2 gap-6 items-start">
+              <section
+                className={drag ? "drag" : ""}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (ready) setDrag(true);
+                }}
+                onDragLeave={() => setDrag(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDrag(false);
+                  if (ready) review(e.dataTransfer.files[0]);
+                }}
+              >
+                <div className="bar">
+                  <h2>
+                    <span>
+                      <Mic />
+                    </span>
+                    Audio source
+                  </h2>
+                  <small
+                    className={
+                      "status " + (paused ? "on-hold" : recording ? "live" : "")
+                    }
+                    aria-live="polite"
+                  >
+                    <i />
+                    {stage}
+                  </small>
+                </div>
+                {ready ? (
                   <>
-                    <h3>Record this meeting automatically?</h3>
-                    <p>
-                      With everyone’s permission, arm the selected tab and
-                      microphone for up to 10 minutes. Recording starts when the
-                      call connects, or immediately if already connected.
+                    <Wave />
+                    <div className="buttons">
+                      <button
+                        className="primary"
+                        onClick={() => show("Before recording")}
+                      >
+                        <MonitorUp />
+                        Record a tab
+                      </button>
+                      <button
+                        className="secondary"
+                        onClick={() => input.current.click()}
+                      >
+                        <Upload />
+                        Upload audio
+                      </button>
+                    </div>
+                    <input
+                      type="file"
+                      hidden
+                      ref={input}
+                      accept="audio/*,.webm,.m4a"
+                      onChange={(e) => {
+                        review(e.target.files[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                    <p className="hint">
+                      {drag
+                        ? "Drop audio here"
+                        : "or drag and drop an audio file here"}
                     </p>
-                    <p>
-                      Your mic is recorded even if muted in the meeting. Use
-                      headphones and check that recording stops at hang-up.
-                    </p>
-                    <button className="primary" onClick={arm}>
-                      Everyone agrees · Arm this call
-                    </button>
+                    <div className="sample">
+                      <button onClick={() => review("sample")}>
+                        <span>
+                          <Headphones />
+                        </span>
+                        <div>
+                          Try a sample
+                          <small className="block">Hinglish conversation</small>
+                        </div>
+                        <ArrowRight className="ml-auto" />
+                      </button>
+                    </div>
                   </>
-                )}
-                {stage === "Armed" && <h3>Waiting for the call to connect…</h3>}
-                {(recording ||
-                  stage === "Armed" ||
-                  stage === "Audio check") && (
-                  <Levels session={current.current} recording={recording} />
-                )}
-                {stage === "Connecting" && (
-                  <p>
-                    {paired
-                      ? "Allow microphone access to arm this meeting."
-                      : "Choose the meeting tab, share tab audio and allow microphone access."}
-                  </p>
-                )}
-                {recording ? (
-                  <>
-                    {paused && (
-                      <div role="status" className="save-status mb-4">
+                ) : clip ? (
+                  <div className="review">
+                    <h3>{demo ? "Hinglish sample" : clip.name}</h3>
+                    {demo && (
+                      <p>Synthetic conversation with prepared English notes.</p>
+                    )}
+                    <audio controls ref={player} src={url || undefined} />
+                    <a
+                      href={url}
+                      download={demo ? "sample.wav" : clip.name}
+                      className="link"
+                    >
+                      <Download />
+                      Download audio
+                    </a>
+                    {!demo && (
+                      <div className="save-status" role="status">
                         {saving ? (
-                          "Saving audio to disk…"
+                          "Saving to library…"
                         ) : saveError ? (
-                          <span className="error">
-                            {saveError} Stop to retry or download.
-                          </span>
-                        ) : (
                           <>
-                            Saved on this computer
-                            <small className="disk-path">
-                              {details?.relative}
-                            </small>
+                            <span className="error">{saveError}</span>
+                            <button
+                              className="link"
+                              onClick={() => save(clip, notes, recordId)}
+                            >
+                              Retry save
+                            </button>
                           </>
+                        ) : (
+                          "Saved on this computer"
                         )}
                       </div>
                     )}
+                    {details?.relative && (
+                      <small className="disk-path">
+                        Data folder / {details.relative}
+                      </small>
+                    )}
+                    {clip.size > limit ? (
+                      <p>
+                        Audio over 14 MB is available for playback and download.
+                        Trim a copy to generate notes.
+                      </p>
+                    ) : (
+                      !notes && (
+                        <p>
+                          Generating notes sends this audio to Google Gemini.
+                          Make sure everyone has agreed.
+                        </p>
+                      )
+                    )}
                     <div className="buttons">
+                      {!notes && (
+                        <button
+                          className="primary"
+                          disabled={
+                            busy || saving || !!saveError || clip.size > limit
+                          }
+                          onClick={generate}
+                        >
+                          {busy ? (
+                            <LoaderCircle className="animate-spin" />
+                          ) : (
+                            <Sparkles />
+                          )}
+                          {busy
+                            ? "Generating…"
+                            : stage === "Retry"
+                              ? "Retry"
+                              : "Generate notes"}
+                        </button>
+                      )}
                       <button
                         className="secondary"
-                        disabled={paused && saving}
-                        onClick={togglePause}
+                        disabled={busy || saving || editing}
+                        onClick={() =>
+                          saveError ? show("Start over?") : reset()
+                        }
                       >
-                        {paused ? (
-                          <>
-                            <Play />
-                            Resume
-                          </>
-                        ) : (
-                          <>
-                            <Pause />
-                            Pause
-                          </>
-                        )}
-                      </button>
-                      <button
-                        className="stop"
-                        onClick={() => current.current.stop()}
-                      >
-                        <Square fill="currentColor" />
-                        Stop recording
+                        {notes
+                          ? "Start over"
+                          : recordId
+                            ? "Close recording"
+                            : "Discard"}
                       </button>
                     </div>
-                  </>
+                  </div>
                 ) : (
-                  <>
+                  <div className="review">
+                    {stage === "Share again" && <h3>Recording didn’t start</h3>}
+                    {(stage === "Detected" || stage === "Paired") && (
+                      <>
+                        <h3>Record this meeting automatically?</h3>
+                        <p>
+                          With everyone’s permission, arm the selected tab and
+                          microphone for up to 10 minutes. Recording starts when
+                          the call connects, or immediately if already
+                          connected.
+                        </p>
+                        <p>
+                          Your mic is recorded even if muted in the meeting. Use
+                          headphones and check that recording stops at hang-up.
+                        </p>
+                        <button className="primary" onClick={arm}>
+                          Everyone agrees · Arm this call
+                        </button>
+                      </>
+                    )}
+                    {stage === "Armed" && (
+                      <h3>Waiting for the call to connect…</h3>
+                    )}
+                    {(stage === "Armed" || stage === "Audio check") && (
+                      <Levels session={current.current} />
+                    )}
+                    {stage === "Connecting" && (
+                      <div role="status">
+                        <LoaderCircle className="mx-auto animate-spin text-teal-600" />
+                        <h3 className="mt-3">
+                          {waitingMic
+                            ? "Tab connected · Waiting for mic"
+                            : paired
+                              ? "Connecting meeting…"
+                              : "Choose the call tab"}
+                        </h3>
+                        <p>
+                          {waitingMic
+                            ? "Allow microphone access to continue."
+                            : "Enable Share tab audio and choose Share."}{" "}
+                          Recording hasn’t started yet.
+                        </p>
+                      </div>
+                    )}
                     {(stage === "Audio check" || stage === "Armed") && (
                       <button className="primary" onClick={start}>
                         Start recording
@@ -876,67 +848,73 @@ function Workspace({ profile, logout }) {
                     <button className="secondary mt-3" onClick={reset}>
                       Cancel
                     </button>
-                  </>
+                  </div>
                 )}
-              </div>
-            )}
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
-          </section>
-          <section>
-            <div className="bar">
-              <h2>
-                <span>
-                  <FileText />
-                </span>
-                Call notes
-              </h2>
-              <button
-                className="secondary copy"
-                disabled={!notes}
-                onClick={copyNotes}
-              >
-                {copy === "Copied" ? <Check /> : <Copy />}
-                {copy}
-              </button>
-            </div>
-            {recordId && (paused || clip) && !saving && (
-              <Transcript
-                key={recordId + stage}
-                id={recordId}
-                profile={profile}
-                initial={details}
-              />
-            )}
-            {busy ? (
-              <div className="loading" role="status">
-                Generating English notes…
-                <div className="animate-pulse">
-                  <b />
-                  <b />
-                  <b />
-                  <b />
+                {error && (
+                  <p className="error" role="alert">
+                    {error}
+                  </p>
+                )}
+              </section>
+              <section>
+                <div className="bar">
+                  <h2>
+                    <span>
+                      <FileText />
+                    </span>
+                    Call notes
+                  </h2>
+                  <button
+                    className="secondary copy"
+                    disabled={!notes}
+                    onClick={copyNotes}
+                  >
+                    {copy === "Copied" ? <Check /> : <Copy />}
+                    {copy}
+                  </button>
                 </div>
-              </div>
-            ) : notes ? (
-              <Notes
-                {...{ notes, setNotes, editing, setEditing: editNotes, saving }}
-              />
-            ) : recordId && (paused || clip) ? null : (
-              <div className="empty">
-                <Paper />
-                <h3>Your notes will appear here</h3>
-                <p>
-                  Record a tab, upload audio, or try the sample to see a summary
-                  and action items.
-                </p>
-              </div>
-            )}
-          </section>
-        </div>
+                {recordId && clip && !saving && (
+                  <Transcript
+                    key={recordId + stage}
+                    id={recordId}
+                    profile={profile}
+                    initial={details}
+                  />
+                )}
+                {busy ? (
+                  <div className="loading" role="status">
+                    Generating English notes…
+                    <div className="animate-pulse">
+                      <b />
+                      <b />
+                      <b />
+                      <b />
+                    </div>
+                  </div>
+                ) : notes ? (
+                  <Notes
+                    {...{
+                      notes,
+                      setNotes,
+                      editing,
+                      setEditing: editNotes,
+                      saving,
+                    }}
+                  />
+                ) : recordId && clip ? null : (
+                  <div className="empty">
+                    <Paper />
+                    <h3>Your notes will appear here</h3>
+                    <p>
+                      Record a tab, upload audio, or try the sample to see a
+                      summary and action items.
+                    </p>
+                  </div>
+                )}
+              </section>
+            </div>
+          </>
+        )}
         <footer>
           <LockKeyhole />
           Audio saves to local disk. Short transcripts stay in your library.
@@ -1021,16 +999,34 @@ function Workspace({ profile, logout }) {
         ) : modal === "Before recording" ? (
           <>
             <p>
-              Get everyone’s permission to record and send audio to Gemini. In
-              desktop Chrome, select the WhatsApp tab, enable “Share tab audio”
-              and allow microphone access.
+              Get everyone’s permission to record. Your microphone is captured
+              even if you mute yourself in the meeting.
             </p>
-            <p>
-              Use headphones to reduce echo. Stop recording or end sharing to
-              save the call to your account.
-            </p>
+            <ol className="share-steps">
+              <li>
+                Choose <b>Chrome Tab</b> and select the tab where you hear the
+                call.
+              </li>
+              <li>
+                Turn on <b>Share tab audio</b> and click <b>Share</b>.
+              </li>
+              <li>
+                Allow microphone access.{" "}
+                {checkFirst
+                  ? "Check your meters and click Start recording."
+                  : "Recording starts automatically."}
+              </li>
+            </ol>
+            <label className="precheck">
+              <input
+                type="checkbox"
+                checked={checkFirst}
+                onChange={(e) => setCheckFirst(e.target.checked)}
+              />
+              Check audio before starting
+            </label>
             <button className="primary" onClick={() => share()}>
-              Everyone agrees · Choose tab
+              Everyone agrees · {checkFirst ? "Check audio" : "Share & record"}
             </button>
           </>
         ) : modal === "Privacy" ? (

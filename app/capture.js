@@ -20,6 +20,12 @@ export async function capture(session, onEnd, streamId) {
     );
     return stream;
   }
+  // Keep the recording controls visible after Chrome closes its picker.
+  let controller;
+  if (!streamId && window.CaptureController?.prototype.setFocusBehavior) {
+    controller = new CaptureController();
+    controller.setFocusBehavior("no-focus-change");
+  }
   const tab = watch(
     streamId
       ? await navigator.mediaDevices.getUserMedia({
@@ -34,6 +40,7 @@ export async function capture(session, onEnd, streamId) {
       : await navigator.mediaDevices.getDisplayMedia({
           video: true,
           audio: true,
+          controller,
           preferCurrentTab: false,
           selfBrowserSurface: "exclude",
           systemAudio: "exclude",
@@ -46,6 +53,10 @@ export async function capture(session, onEnd, streamId) {
     throw Error(
       "No tab audio detected. Enable “Share tab audio” in the picker.",
     );
+  session.tabLabel = streamId
+    ? "Meeting tab + microphone"
+    : "Chrome tab + microphone";
+  session.waitForMic?.();
   // Chrome redirects captured tab sound away from the speakers.
   if (streamId) {
     ctx.createMediaStreamSource(tab).connect(ctx.destination);
@@ -65,6 +76,7 @@ export async function capture(session, onEnd, streamId) {
   await ctx.resume();
   const mix = ctx.createMediaStreamDestination();
   streams.push(mix.stream);
+  session.inputs = [mic, tab].map((s) => s.getAudioTracks()[0]);
   session.meters = [mic, tab].map((s) => {
     const src = ctx.createMediaStreamSource(s);
     const meter = ctx.createAnalyser();
@@ -76,7 +88,9 @@ export async function capture(session, onEnd, streamId) {
       meter.getFloatTimeDomainData(data);
       return Math.min(
         1,
-        4 * Math.sqrt(data.reduce((sum, x) => sum + x * x, 0) / data.length),
+        Math.sqrt(
+          8 * Math.sqrt(data.reduce((sum, x) => sum + x * x, 0) / data.length),
+        ),
       );
     };
   });
@@ -91,6 +105,12 @@ export async function capture(session, onEnd, streamId) {
     const chunks = [];
     let bytes = 0;
     let snapshot = false;
+    let lastChunk = performance.now();
+    session.stats = () => ({
+      bytes,
+      state: recorder.state,
+      stalled: ctx.state !== "running" || performance.now() - lastChunk > 4500,
+    });
     let started = performance.now(),
       elapsed = 0;
     session.elapsed = () =>
@@ -105,6 +125,7 @@ export async function capture(session, onEnd, streamId) {
       new File(chunks, name, { type: mp4 ? "audio/mp4" : "audio/webm" });
     recorder.ondataavailable = (e) => {
       if (e.data.size) {
+        lastChunk = performance.now();
         chunks.push(e.data);
         bytes += e.data.size;
       }
@@ -117,12 +138,15 @@ export async function capture(session, onEnd, streamId) {
       if (recorder.state !== "recording") return;
       elapsed = session.elapsed();
       recorder.pause();
+    };
+    recorder.onpause = () => {
+      if (recorder.state !== "paused") return;
       snapshot = true;
       recorder.requestData();
     };
     session.resume = () => {
       if (recorder.state !== "paused") return;
-      started = performance.now();
+      lastChunk = started = performance.now();
       recorder.resume();
     };
     recorder.onerror = () => {
@@ -137,6 +161,6 @@ export async function capture(session, onEnd, streamId) {
     session.stop = () => {
       if (recorder.state !== "inactive") recorder.stop();
     };
-    recorder.start();
+    recorder.start(1000);
   };
 }
