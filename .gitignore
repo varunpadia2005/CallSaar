@@ -9,3 +9,4 @@ node_modules/
 .venv/
 .models/
 __pycache__/
+.next-preview/
