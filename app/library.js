@@ -184,13 +184,17 @@ export function Library({ profile, open, removed, desktopVersion }) {
     </div>
   );
 }
-export function Transcript({ id, profile, initial }) {
+export function Transcript({ id, profile, initial, player }) {
   const [info, setInfo] = useState(initial);
   const [error, setError] = useState("");
   const [attempt, newAttempt] = useState(0);
   const [retryable, setRetryable] = useState(false);
   useEffect(() => {
-    if (info?.state !== "pending") return;
+    if (
+      info?.state !== "pending" &&
+      !(player && info?.state === "ready" && info.segments === undefined)
+    )
+      return;
     let active = true;
     const timer = setTimeout(() => setRetryable(true), 125000);
     let poll;
@@ -215,7 +219,7 @@ export function Transcript({ id, profile, initial }) {
       clearTimeout(timer);
       clearTimeout(poll);
     };
-  }, [id, info?.state, profile.id, attempt]);
+  }, [id, info?.state, profile.id, attempt, player]);
   async function retry() {
     try {
       setError("");
@@ -230,17 +234,32 @@ export function Transcript({ id, profile, initial }) {
   if (!info?.state) return null;
   return (
     <div className="excerpt">
-      <h3>Short transcript</h3>
-      <small>Automatic · First 30 seconds</small>
-      <p aria-live="polite">
-        {error ||
-          info.transcript ||
-          (info.state === "silent"
-            ? "No clear speech detected."
-            : info.state === "failed"
-              ? "Couldn’t transcribe locally. Check the audio and local Whisper installation."
-              : "Transcribing on this computer…")}
-      </p>
+      <h3>
+        {player && info.segments?.length
+          ? "Full transcript"
+          : "Transcript preview"}
+      </h3>
+      <small>Automatic &middot; On this computer</small>
+      {player && info.segments?.length ? (
+        <Timeline player={player} segments={info.segments} />
+      ) : (
+        <>
+          <p aria-live="polite">
+            {error ||
+              info.transcript ||
+              (info.state === "silent"
+                ? "No clear speech detected."
+                : info.state === "failed"
+                  ? "Couldn’t transcribe locally. Check the audio and local Whisper installation."
+                  : "Transcribing on this computer…")}
+          </p>
+        </>
+      )}
+      {player && info.state === "ready" && info.segments === null && (
+        <button className="link mt-3" onClick={retry}>
+          Transcribe full recording
+        </button>
+      )}
       {(error ||
         info.state === "failed" ||
         (retryable && info.state === "pending")) && (
@@ -249,5 +268,59 @@ export function Transcript({ id, profile, initial }) {
         </button>
       )}
     </div>
+  );
+}
+
+function Timeline({ player, segments }) {
+  const [query, setQuery] = useState("");
+  const [time, setTime] = useState(-1);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const audio = player.current;
+    const update = () => setTime(audio.currentTime);
+    audio.addEventListener("timeupdate", update);
+    return () => audio.removeEventListener("timeupdate", update);
+  }, [player]);
+  const active = segments.findLast((s) => s.start <= time);
+  const matches = segments.filter((s) =>
+    s.text.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  async function play(start) {
+    try {
+      setError("");
+      player.current.currentTime = start;
+      await player.current.play();
+    } catch {
+      setError("Press play on the recording and try again.");
+    }
+  }
+  return (
+    <>
+      <input
+        type="search"
+        className="find"
+        placeholder="Search this transcript"
+        aria-label="Search this transcript"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      <div className="timeline">
+        {matches.map(({ start, text }, i) => (
+          <button
+            key={i}
+            aria-current={matches[i] === active}
+            onClick={() => play(start)}
+          >
+            <b>
+              {Math.floor(start / 60)}:
+              {String(Math.floor(start % 60)).padStart(2, "0")}
+            </b>
+            <span>{text}</span>
+          </button>
+        ))}
+        {!matches.length && <p>No matching words.</p>}
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </>
   );
 }

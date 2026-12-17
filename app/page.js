@@ -267,6 +267,7 @@ function Workspace({ profile, logout }) {
     [modal, setModal] = useState("");
   const [installed, setInstalled] = useState(false);
   const [paired, setPaired] = useState(false);
+  const [rate, setSpeed] = useState(1);
   const [desktop, setDesktop] = useState(false);
   const [checkFirst, setCheckFirst] = useState(false);
   const [waitingMic, setWaitingMic] = useState(false);
@@ -330,6 +331,7 @@ function Workspace({ profile, logout }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [saving, saveError, editing, recording]);
   useEffect(() => {
+    setSpeed(1);
     if (!clip) return;
     if (clip.id) {
       setUrl(audioUrl(clip.id));
@@ -815,6 +817,21 @@ function Workspace({ profile, logout }) {
                       <p>Synthetic conversation with prepared English notes.</p>
                     )}
                     <audio controls ref={player} src={url || undefined} />
+                    <div className="speeds" key={url}>
+                      Playback
+                      {[1, 1.25, 1.5, 2, 3].map((speed) => (
+                        <button
+                          key={speed}
+                          onClick={() => {
+                            player.current.playbackRate = speed;
+                            setSpeed(speed);
+                          }}
+                          aria-pressed={speed === rate}
+                        >
+                          {speed}x
+                        </button>
+                      ))}
+                    </div>
                     <a
                       href={url}
                       download={demo ? "sample.wav" : clip.name}
@@ -988,6 +1005,7 @@ function Workspace({ profile, logout }) {
                 {recordId && clip && !saving && (
                   <Transcript
                     key={recordId + stage}
+                    player={player}
                     id={recordId}
                     profile={profile}
                     initial={details}
@@ -1180,7 +1198,7 @@ function Workspace({ profile, logout }) {
           <p>
             Audio saves on pause, stop or upload in the local server data folder
             (by default, .callsaar inside the project). CallSaar transcribes the
-            first 30 seconds locally. Transcripts and notes stay in your account
+            full recording locally. Transcripts and notes stay in your account
             until you delete them from your library. The sample stays in your
             browser. Only Generate notes or Retry sends audio to Google Gemini.
             There are no daily or monthly recording limits. Storage depends on
@@ -1205,8 +1223,8 @@ function Workspace({ profile, logout }) {
         ) : (
           <>
             <p>
-              1. Choose WhatsApp Desktop for the Windows app or Website tab
-              for WhatsApp Web and other browser calls. Get everyone’s permission
+              1. Choose WhatsApp Desktop for the Windows app or Website tab for
+              WhatsApp Web and other browser calls. Get everyone’s permission
               before recording.
             </p>
             <p>

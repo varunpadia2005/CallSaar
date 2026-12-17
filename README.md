@@ -14,11 +14,11 @@ The default data directory is .callsaar in the project root. It contains the SQL
 
 This configuration is for a trusted local machine. Before public hosting, use HTTPS, durable storage with backups and capacity monitoring, registration controls and request throttling. Ephemeral hosting can lose the database and audio.
 
-## Short transcripts and local files
+## Full transcripts and local files
 
 New audio files are saved under `.callsaar/recordings/@username-id/`. Each filename contains a UTC timestamp, a unique suffix and a playable extension. This is the disk of the computer running the Next.js server. Keep this installation running locally for recordings to stay on your PC. Deleting a library entry removes its audio from disk. Moving or renaming a file manually breaks playback. Older .audio files remain readable.
 
-After each save, local Whisper transcribes up to the first 30 seconds. Library shows an excerpt for each new recording. Check the automatic text against playback, especially for names and mixed languages. This step works without Gemini. To set up offline transcription on another machine, run these commands in PowerShell from the project root.
+After each save, local Whisper transcribes the entire recording in five-minute batches. Open the recording to search the transcript and click a line for playback at up to 3x speed. For older excerpts choose **Transcribe full recording**. Library shows an excerpt for each new recording. Check the automatic text against playback, especially for names and mixed languages. This step works without Gemini. To set up offline transcription on another machine, run these commands in PowerShell from the project root.
 
 ```powershell
 python -m venv .venv
@@ -44,7 +44,7 @@ Click **WhatsApp Desktop** in CallSaar on localhost to open the recorder for you
 
 Sign in to CallSaar on the same computer. For standalone launches, when only one account has an active session, the recorder shows it automatically. If several accounts are signed in, use **Account → Link recorder to @username** on the website. This selection expires with that browser session. Check the destination on the recorder before starting. It stays fixed for the duration of the recording, even if the website switches accounts. With no destination, the recorder asks before saving a local-only call.
 
-**Stop and save** finalizes the WAV in `.callsaar/desktop-inbox`. The recorder links that same file to the chosen account and starts local Whisper transcription. No manual upload or duplicate copy is needed. The latest Windows recording appears on the home screen and in Library, with a transcript of up to the first 30 seconds. If transcription fails, open the recording and use Retry transcription. Deleting the library entry also deletes the local WAV. Protect the data directory on shared PCs. If you customize CALLSAAR_DATA_DIR, set the same absolute path in the environment of the recorder and the website. Both use the same local SQLite database, and the recorder needs Node on PATH.
+**Stop and save** finalizes the WAV in `.callsaar/desktop-inbox`. The recorder links that same file to the chosen account and starts local Whisper transcription. No manual upload or duplicate copy is needed. The latest Windows recording appears on the home screen and in Library, with a short preview of the full transcript. If transcription fails, open the recording and use Retry transcription. Deleting the library entry also deletes the local WAV. Protect the data directory on shared PCs. If you customize CALLSAAR_DATA_DIR, set the same absolute path in the environment of the recorder and the website. Both use the same local SQLite database, and the recorder needs Node on PATH.
 
 Use **Website tab** for WhatsApp Web or another meeting in Chrome. If Windows launch fails, choose **Try browser system audio** and select Entire Screen with system audio sharing enabled. This captures Windows playback plus your microphone and saves only audio. If the browser lacks this option, use the standalone recorder. The Chrome extension detects browser calls only.
 

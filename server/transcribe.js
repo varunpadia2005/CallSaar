@@ -27,12 +27,21 @@ export function transcribe(id, revision, filename) {
           python,
           ["-I", "-X", "utf8", "server/transcribe.py", filename],
           {
-            timeout: 120000,
+            maxBuffer: 32 * 1024 * 1024,
             windowsHide: true,
             env: { ...process.env, HF_HUB_OFFLINE: "1" },
           },
         );
-        text = result.stdout.trim().slice(0, 650);
+        const segments = JSON.parse(result.stdout);
+        text = segments
+          .map((segment) => segment.text)
+          .join(" ")
+          .slice(0, 650);
+        db()
+          .prepare(
+            "INSERT OR REPLACE INTO timelines SELECT id,revision,? FROM local_audio WHERE id=? AND revision=?",
+          )
+          .run(JSON.stringify(segments), id, revision);
         state = text ? "ready" : "silent";
       } catch (e) {
         console.warn("Local transcription unavailable", e.code);

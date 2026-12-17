@@ -70,7 +70,17 @@ export async function GET(req) {
     });
   }
   const row = owned(req, account.id);
-  if (row && params.has("info")) return json(metadata(row));
+  if (row && params.has("info")) {
+    const timeline = db()
+      .prepare(
+        "SELECT segments FROM timelines JOIN local_audio USING(id,revision) WHERE id=?",
+      )
+      .get(row.id);
+    return json({
+      ...metadata(row),
+      segments: timeline ? JSON.parse(timeline.segments) : null,
+    });
+  }
   if (!row || !(await stat(file(row)).catch(() => null))) return missing();
   const range = req.headers.get("range");
   let start = 0,

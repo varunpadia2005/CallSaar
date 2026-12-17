@@ -939,3 +939,51 @@ section:has(.on-hold) .timer i {
   display: block;
   margin-top: 6px;
 }
+
+.speeds {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+  margin: 12px auto;
+  flex-wrap: wrap;
+}
+.speeds button,
+.timeline button {
+  padding: 7px 9px;
+  border-radius: 9px;
+}
+.speeds button[aria-pressed="true"],
+.timeline button[aria-current="true"],
+.timeline button:hover {
+  background: #cef3e9;
+  color: #005d55;
+}
+.timeline {
+  max-height: 300px;
+  overflow: auto;
+  margin-top: 10px;
+}
+.timeline button {
+  font-size: 14px;
+  font-weight: 450;
+  align-items: start;
+  text-align: left;
+  width: 100%;
+  justify-content: start;
+}
+.timeline b {
+  color: var(--teal);
+  font-variant-numeric: tabular-nums;
+  min-width: 45px;
+}
+.find {
+  width: 100%;
+  margin-top: 12px;
+  background: white;
+  border: 1px solid #bddad3;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+}

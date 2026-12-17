@@ -36,8 +36,8 @@ try {
   await click("Start over");
   await page.locator("input").setInputFiles("public/sample.wav");
   await page
-    .locator(".excerpt p")
-    .filter({ hasText: /Mumbai|Rohit/i })
+    .locator(".timeline button")
+    .filter({ hasText: /Mumbai|Rohit/i }).first()
     .waitFor({ timeout: 55000 });
   console.log("Offline sample transcript displayed");
   await click("Generate notes");
