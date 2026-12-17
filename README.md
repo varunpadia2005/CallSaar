@@ -38,6 +38,16 @@ Use desktop Chrome on localhost or HTTPS. Obtain consent and click Share & recor
 
 Only Generate notes or Retry sends audio to Gemini. The 14 MB summary limit leaves room for base64 encoding. Larger audio can still be recorded, saved, played and downloaded.
 
+## WhatsApp Desktop on Windows
+
+Use **Record Windows Audio.cmd** when WhatsApp is a Windows app. This opens an idle recorder with no browser picker. Select the exact playback device used by WhatsApp and your microphone. After everyone agrees, click Record. Check each meter while that person speaks. The recorder hears all playback on that output and your microphone, even if the meeting is muted. Wear headphones to reduce echo. Stop explicitly when the call ends.
+
+The standalone recorder writes a local WAV to `.callsaar/desktop-inbox`. It has no signed-in identity. Use Open recordings folder and drag your saved WAV into your signed-in CallSaar window to create a library copy and a short local transcript. The original stays on disk separately. Protect the inbox on shared computers. Deleting a library entry does not remove its original inbox file.
+
+Alternatively, in desktop Chrome, choose **Record WhatsApp Desktop** and select Entire Screen with system audio sharing enabled. This captures Windows playback plus your microphone and saves only audio. If the browser lacks this option, use the standalone recorder. The Chrome extension detects browser calls only.
+
+Run `.\.venv\Scripts\python.exe server/windows_recorder_test.py` to check the mixer without opening sound devices. Run `node desktop-test.mjs` against the separate port 3010 preview, or set CALLSAAR_TEST_URL to a running build. The browser test uses synthetic devices and mocked storage.
+
 ## Automatic call detection in desktop Chrome
 
 1. Start CallSaar at http://127.0.0.1:3000. Keep the server available while using the extension.
@@ -46,7 +56,7 @@ Only Generate notes or Retry sends audio to Gemini. The 14 MB summary limit leav
 4. After everyone agrees, arm that call and allow microphone access. This routes tab audio through CallSaar and activates the microphone. Muting the meeting does not mute the recorder. Recording begins on detection or immediately for an active call. Arming expires after ten minutes of waiting. Only one meeting can be paired at a time.
 5. Check for the recording indicator. Stop from either tab or let hang-up detection finalize the clip. Review the audio in CallSaar. Generating notes is always manual.
 
-Detection checks page controls locally. It uses a changing call timer on WhatsApp to avoid recording while ringing. Hidden controls, localization, site changes, embedded frames and separate call windows can cause missed or incorrect detection. Select the actual call tab. Native desktop and phone apps are outside the extension's scope. Use manual recording as a fallback. After changing extension files, reload the extension and refresh the tabs.
+Detection checks page controls locally. It uses a changing call timer on WhatsApp to avoid recording while ringing. Hidden controls, localization, site changes, embedded frames and separate call windows can cause missed or incorrect detection. Select the actual call tab. Use the Windows recorder above for desktop calls. The extension cannot monitor phone calls. Use manual recording as a fallback. After changing extension files, reload the extension and refresh the tabs.
 
 ## Verification
 
