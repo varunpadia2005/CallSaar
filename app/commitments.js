@@ -49,6 +49,16 @@ export default function Commitments({ profile, open }) {
     const next = { ...t, ...changes };
     setError("");
     setBusy(true);
+    setCalls(
+      calls.map((c) =>
+        c === call
+          ? {
+              ...call,
+              tasks: call.tasks.map((item) => (item === t ? next : item)),
+            }
+          : c,
+      ),
+    );
     try {
       await request(
         "/api/commitments",
@@ -61,17 +71,8 @@ export default function Commitments({ profile, open }) {
         }),
         profile.id,
       );
-      setCalls(
-        calls.map((c) =>
-          c === call
-            ? {
-                ...call,
-                tasks: call.tasks.map((item) => (item === t ? next : item)),
-              }
-            : c,
-        ),
-      );
     } catch (e) {
+      setCalls(calls);
       setError(e.message);
     } finally {
       setBusy(false);
