@@ -55,7 +55,7 @@ try {
     };
   });
   const click = (name) => page.getByRole("button", { name }).click();
-  await click("Record a tab");
+  await click("Website tab");
   await click("Everyone agrees");
   try {
     await page.getByText("Tab audio is quiet", { exact: false }).waitFor();

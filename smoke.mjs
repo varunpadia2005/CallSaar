@@ -56,7 +56,7 @@ try {
   await click("Start over");
   const other = await page.context().newPage();
   await other.goto("http://127.0.0.1:3000/");
-  await other.getByText("Record a tab", { exact: true }).waitFor();
+  await other.getByText("Website tab", { exact: true }).waitFor();
   await click("Account");
   await click("Sign out");
   await other.getByText("Create account", { exact: true }).waitFor();
@@ -112,7 +112,7 @@ try {
       return stream(880);
     };
   });
-  await click("Record a tab");
+  await click("Website tab");
   await click("Everyone agrees");
   await see("No tab audio");
   await click("Share again with tab audio");
@@ -136,7 +136,10 @@ try {
         await click("Close mini player");
       }
     }
+    assert.equal(await page.locator(".wave.listening").count(),1);
     await click("Pause");
+    await page.locator(".held .wave").waitFor();
+    assert.equal(await page.locator(".wave.listening").count(),0);
     await see("Saved on this computer");
     const entry = await page.evaluate(async () => {
       const data = await (await fetch("/api/recordings")).json();
@@ -185,7 +188,7 @@ try {
     assert(peaks.every((p) => p > 0.04));
     await click("Close recording");
     if (auto) {
-      await click("Record a tab");
+      await click("Website tab");
       await page.getByLabel("Check audio before starting").check();
       await click("Everyone agrees");
     }
