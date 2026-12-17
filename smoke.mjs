@@ -119,8 +119,23 @@ try {
   await see("Microphone unavailable");
   await click("Share again with tab audio");
   for (const auto of [true, false]) {
-    await click("Start recording");
+    if (!auto) {
+      await see("Not recording yet");
+      await click("Start recording");
+    }
     await see("00:01");
+    await see("Audio detected from both sources");
+    assert.match(await page.title(), /^REC/);
+    assert.match(await page.locator(".rec-data").innerText(), /^[1-9]/);
+    if (auto) {
+      await page.setViewportSize({ width: 1280, height: 830 });
+      await page.screenshot({ path: ".next/recording.png" });
+      if (await page.getByText("Float over call").count()) {
+        await click("Float over call");
+        await see("Close mini player");
+        await click("Close mini player");
+      }
+    }
     await click("Pause");
     await see("Saved on this computer");
     const entry = await page.evaluate(async () => {
@@ -171,6 +186,7 @@ try {
     await click("Close recording");
     if (auto) {
       await click("Record a tab");
+      await page.getByLabel("Check audio before starting").check();
       await click("Everyone agrees");
     }
   }

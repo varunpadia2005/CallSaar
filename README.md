@@ -34,7 +34,7 @@ The runtime uses local model files only. The Python environment, model and priva
 
 ## Recording
 
-Use desktop Chrome on localhost or HTTPS. Obtain consent, share the WhatsApp tab with tab audio enabled, allow microphone access and check both meters. Wear headphones to reduce echo. Stop manually or end sharing. Use the extension below for automatic hang-up detection. Listen to the mixed recording before generating notes. Wait for save confirmation before closing the tab.
+Use desktop Chrome on localhost or HTTPS. Obtain consent and click Share & record. Choose Chrome Tab and the tab where the call is playing. Enable Share tab audio and allow microphone access. Recording starts immediately unless you select Check audio before starting. That option waits for you to click Start recording. The recorder shows encoded bytes, elapsed time and separate mic and tab levels. Float over call keeps these indicators and controls visible while you switch tabs in supported Chrome versions. A quiet meter can mean silence. If someone is speaking and the meter stays quiet, check the microphone or share the correct call tab again. Wear headphones to reduce echo. Stop manually or end sharing. Use the extension below for automatic hang-up detection. Listen to the mixed recording before generating notes. Wait for save confirmation before closing the tab.
 
 Only Generate notes or Retry sends audio to Gemini. The 14 MB summary limit leaves room for base64 encoding. Larger audio can still be recorded, saved, played and downloaded.
 
@@ -57,3 +57,4 @@ Set CALLSAAR_DATA_DIR to a temporary directory before starting a separate server
 - For a live check, record a short consensual call. Confirm playback includes both voices and compare the generated notes with the call. The automated checks simulate sharing and do not exercise the native picker or live Gemini service.
 
 - Run `node extension-test.mjs` against the local server with a recent Playwright Chromium installed or set TEST_CHROMIUM to its executable. This uses an isolated profile, simulated websites and a fake microphone.
+- Run `node tab-test.mjs` to test native Chrome tab capture using an isolated synthetic meeting tab and a simulated microphone. This checks the silence warning, recovery and both tones in playback.
