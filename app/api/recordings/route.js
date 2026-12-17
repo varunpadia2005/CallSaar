@@ -81,13 +81,11 @@ export async function GET(req) {
           .all(account.id, offset);
     return json({
       more: rows.length > 20,
-      items: rows
-        .slice(0, 20)
-        .map((r) => ({
-          ...r,
-          hit: r.hit ? JSON.parse(r.hit) : null,
-          notes: JSON.parse(r.notes),
-        })),
+      items: rows.slice(0, 20).map((r) => ({
+        ...r,
+        hit: r.hit ? JSON.parse(r.hit) : null,
+        notes: JSON.parse(r.notes),
+      })),
     });
   }
   const row = owned(req, account.id);
@@ -250,6 +248,7 @@ export async function PATCH(req) {
     .prepare("UPDATE recordings SET notes=? WHERE owner=? AND id=?")
     .run(
       JSON.stringify({
+        manual: n.manual === true,
         headline: n.headline,
         summary: n.summary,
         actionItems: n.actionItems,

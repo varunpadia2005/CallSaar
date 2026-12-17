@@ -91,7 +91,9 @@ function Notes({ notes, setNotes, editing, setEditing, saving }) {
         <small>
           {notes.demo
             ? "Hinglish sample · Prepared notes"
-            : "AI-generated · Review before sharing"}
+            : notes.manual
+              ? "Your notes"
+              : "AI-generated · Review before sharing"}
         </small>
         <button
           className="link"
@@ -120,15 +122,17 @@ function Notes({ notes, setNotes, editing, setEditing, saving }) {
       </h3>
       <h4>Summary</h4>
       <ul>
-        {summary.map((line, i) => (
-          <li key={i}>
-            {editing
-              ? field(line, "Point " + (i + 1), (s) =>
-                  setNotes({ ...notes, summary: summary.with(i, s) }),
-                )
-              : line}
-          </li>
-        ))}
+        {summary.map((line, i) =>
+          !editing && !line.trim() ? null : (
+            <li key={i}>
+              {editing
+                ? field(line, "Point " + (i + 1), (s) =>
+                    setNotes({ ...notes, summary: summary.with(i, s) }),
+                  )
+                : line}
+            </li>
+          ),
+        )}
       </ul>
       <h4>Action items</h4>
       {!actionItems.length && <p>No next steps were stated.</p>}
@@ -597,7 +601,7 @@ function Workspace({ profile, logout }) {
     const message = [
       headline,
       "",
-      ...summary.map((s) => "• " + s),
+      ...summary.filter((s) => s.trim()).map((s) => "• " + s),
       ...(actionItems.length ? ["", "Next steps"] : []),
       ...actionItems.map(
         (a) =>
@@ -900,6 +904,25 @@ function Workspace({ profile, logout }) {
                           Make sure everyone has agreed.
                         </p>
                       )
+                    )}
+                    {!notes && recordId && (
+                      <button
+                        className="link mx-auto mt-4"
+                        disabled={busy || saving || !!saveError}
+                        onClick={() => {
+                          setError("");
+                          setNotes({
+                            manual: true,
+                            headline: clip.name,
+                            summary: ["", "", ""],
+                            actionItems: [],
+                          });
+                          setStage("Complete");
+                          setEditing(true);
+                        }}
+                      >
+                        <Pencil /> Write notes locally
+                      </button>
                     )}
                     <div className="buttons">
                       {!notes && (
