@@ -88,6 +88,14 @@ try {
     1.5,
   );
   await page.evaluate(() => document.querySelector("audio").pause());
+  await page.getByLabel("Transcript language").selectOption("hinglish");
+  await click("Transcribe again");
+  await page.getByLabel("Transcript language").waitFor({state:"hidden"});
+  await page
+    .locator(".timeline button")
+    .filter({ hasText: /Mumbai/i })
+    .first()
+    .waitFor({ timeout: 60000 });
   await click("Write notes locally");
   await page.getByPlaceholder("Headline").fill("Launch decision");
   await page.getByPlaceholder("Point 1").fill("Launch confirmed.");

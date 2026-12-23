@@ -241,6 +241,7 @@ export function Library({ profile, open, removed, desktopVersion }) {
   );
 }
 export function Transcript({ id, profile, initial, player }) {
+  const [language, setLanguage] = useState("auto");
   const [info, setInfo] = useState(initial);
   const [error, setError] = useState("");
   const [attempt, newAttempt] = useState(0);
@@ -284,7 +285,12 @@ export function Transcript({ id, profile, initial, player }) {
     try {
       setError("");
       setRetryable(false);
-      const result = await request(audioUrl(id), "PUT", undefined, profile.id);
+      const result = await request(
+        audioUrl(id) + "&language=" + language,
+        "PUT",
+        undefined,
+        profile.id,
+      );
       setInfo(result);
       newAttempt((n) => n + 1);
     } catch (e) {
@@ -299,7 +305,27 @@ export function Transcript({ id, profile, initial, player }) {
           ? "Full transcript"
           : "Transcript preview"}
       </h3>
-      <small>Automatic &middot; On this computer</small>
+      <small>Processed on this computer</small>
+      {player && info.state !== "pending" && (
+        <div className="flex flex-wrap gap-3 items-center mt-3">
+          <select
+            aria-label="Transcript language"
+            className="border rounded-lg p-2"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+          >
+            <option value="auto">Detect language</option>
+            <option value="hinglish">Hinglish (Roman)</option>
+            <option value="hi">Hindi</option>
+            <option value="en">English</option>
+          </select>
+          {["ready", "silent"].includes(info.state) && (
+            <button className="link" onClick={retry}>
+              Transcribe again
+            </button>
+          )}
+        </div>
+      )}
       {player && info.segments?.length ? (
         <Timeline player={player} segments={info.segments} />
       ) : (
@@ -315,13 +341,6 @@ export function Transcript({ id, profile, initial, player }) {
           </p>
         </>
       )}
-      {player &&
-        ["ready", "silent"].includes(info.state) &&
-        info.segments === null && (
-          <button className="link mt-3" onClick={retry}>
-            Transcribe full recording
-          </button>
-        )}
       {(error ||
         info.state === "failed" ||
         (retryable && info.state === "pending")) && (
