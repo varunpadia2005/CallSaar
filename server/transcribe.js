@@ -13,7 +13,7 @@ const python =
 let queue = Promise.resolve();
 
 // Run one model at a time. Only the latest save may write a transcript.
-export function transcribe(id, revision, filename) {
+export function transcribe(id, revision, filename, language = "auto") {
   queue = queue
     .then(async () => {
       const current = db().prepare(
@@ -25,7 +25,7 @@ export function transcribe(id, revision, filename) {
       try {
         const result = await execute(
           python,
-          ["-I", "-X", "utf8", "server/transcribe.py", filename],
+          ["-I", "-X", "utf8", "server/transcribe.py", filename, language],
           {
             maxBuffer: 32 * 1024 * 1024,
             windowsHide: true,
@@ -37,14 +37,24 @@ export function transcribe(id, revision, filename) {
           .map((segment) => segment.text)
           .join(" ")
           .slice(0, 650);
-        db()
-          .prepare(
-            "INSERT OR REPLACE INTO timelines SELECT id,revision,? FROM local_audio WHERE id=? AND revision=?",
-          )
-          .run(JSON.stringify(segments), id, revision);
+        if (text || !db().prepare("SELECT 1 FROM timelines WHERE id=?").get(id))
+          db()
+            .prepare(
+              "INSERT OR REPLACE INTO timelines SELECT id,revision,? FROM local_audio WHERE id=? AND revision=?",
+            )
+            .run(JSON.stringify(segments), id, revision);
         state = text ? "ready" : "silent";
       } catch (e) {
         console.warn("Local transcription unavailable", e.code);
+      }
+      if (!text) {
+        // A failed or silent retry should not erase a usable transcript.
+        const restored = db()
+          .prepare(
+            "UPDATE local_audio SET state='ready', revision=(SELECT revision FROM timelines WHERE id=?) WHERE id=? AND revision=? AND length(transcript)>0 AND EXISTS(SELECT 1 FROM timelines WHERE id=?)",
+          )
+          .run(id, id, revision, id);
+        if (restored.changes) return;
       }
       db()
         .prepare(

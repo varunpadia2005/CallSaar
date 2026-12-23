@@ -215,6 +215,9 @@ export async function POST(req) {
   }
 }
 export async function PUT(req) {
+  const language = new URL(req.url).searchParams.get("language") || "auto";
+  if (!["auto", "hi", "en", "hinglish"].includes(language))
+    return json({ error: "Unsupported transcript language." }, 400);
   const account = user(req);
   if (!account) return denied();
   const row = owned(req, account.id);
@@ -223,7 +226,7 @@ export async function PUT(req) {
   db()
     .prepare("UPDATE local_audio SET state='pending',revision=? WHERE id=?")
     .run(revision, row.id);
-  after(() => transcribe(row.id, revision, file(row)));
+  after(() => transcribe(row.id, revision, file(row), language));
   return json({ state: "pending", relative: row.relative });
 }
 export async function PATCH(req) {

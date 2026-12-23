@@ -30,6 +30,9 @@ def chunks(filename):
         yield np.concatenate(frames)
 
 def main():
+    mode=sys.argv[2] if len(sys.argv)>2 else "auto"
+    language={"hi":"hi","en":"en","hinglish":"en"}.get(mode)
+    prompt="Hello, kaise ho? Let's discuss the details of our call. Haan, theek hai, main aapko bata deta hoon." if mode=="hinglish" else None
     offset=0
     model=None
     result=[]
@@ -38,7 +41,8 @@ def main():
             if model is None:
                 model=WhisperModel(str(Path(__file__).resolve().parents[1]/".models"/"base"),
                                    device="cpu",compute_type="int8",cpu_threads=4,local_files_only=True)
-            segments,_=model.transcribe(audio,beam_size=3,condition_on_previous_text=False,
+            segments,_=model.transcribe(audio,language=language,initial_prompt=prompt,
+                                       beam_size=3,condition_on_previous_text=False,
                                        vad_filter=True,vad_parameters={"min_silence_duration_ms":500})
             result.extend({"start":round(offset+seg.start,2),"text":seg.text.strip()}
                           for seg in segments if seg.text.strip())
